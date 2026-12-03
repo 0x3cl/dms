@@ -287,6 +287,27 @@ final class FileTypes
     }
 
     /**
+     * Is this format readable as plain text?
+     *
+     * Derived from the catalogue's **canonical** type rather than written out
+     * again, for the reason `FileStorage::inlineTypes()` is derived: two lists
+     * of one fact drift, and the half nobody is maintaining is the half that
+     * silently stops matching. A format whose canonical type is `text/*` is
+     * text by definition, so a format added to the catalogue is previewable
+     * without a second list to remember.
+     *
+     * The canonical type and not the aliases, deliberately. `.rtf` lists
+     * `text/plain` among its aliases because a sniffer sometimes says so, and
+     * it is *not* readable text — it is control words a reader would have to
+     * decode by eye. `.csv` is text and is caught earlier as a spreadsheet,
+     * which is the better answer for the same bytes.
+     */
+    public static function isPlainText(string $extension): bool
+    {
+        return str_starts_with((string) self::canonicalMimeType($extension), 'text/');
+    }
+
+    /**
      * Does what the file sniffed as agree with what its name claims?
      *
      * True when the sniff is inconclusive, when the extension is outside the

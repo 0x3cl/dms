@@ -178,12 +178,13 @@ Folders are returned **whole**, not paginated: a folder list is the navigation, 
 
 ### Which viewer, and who decides
 
-`App\Services\Files\FilePreview` decides, and `GET /files/preview` is where a page asks. Six modes:
+`App\Services\Files\FilePreview` decides, and `GET /files/preview` is where a page asks. Seven modes:
 
 | Mode | Rendered as | Source |
 | --- | --- | --- |
 | `document` — Word, Excel, PowerPoint | iframe | **Microsoft's Office viewer** (`view.officeapps.live.com/op/embed.aspx?src=…`), over a signed URL to our stream |
 | `document` — PDF | the same iframe | **our own stream**, rendered by the browser. A PDF is never sent to the Office viewer: it does not handle them |
+| `text` — `.txt`, `.md` | `<pre>`, text interpolation | our stream route, read client-side to a 2 MB ceiling |
 | `image` | `<img>`, `object-contain` | our stream route, `?disposition=inline` |
 | `video` / `audio` | `<video>` / `<audio>`, `controls preload="metadata"` | our stream route, with Range support |
 | `none` | a "Download to view" panel | — |
@@ -191,6 +192,12 @@ Folders are returned **whole**, not paginated: a folder list is the navigation, 
 One `document` mode for both, deliberately: the page then has one frame and one set of controls rather than a branch per format. *Which* of the two it is comes from `viewer_url` and `renders_locally`, not from the mode — and a PDF keeps working on an installation no outside service can reach, because it never needed one.
 
 > **Trap.** The page does not choose the viewer. Which one a type needs — and whether the bytes may be handed to one at all — is a property of the file and of the person asking, so it is resolved once, server-side, behind the same `view` ability as the bytes. A template choosing for itself would be choosing whether a confidential document leaves the building. This is also why it is a request per file and not a prop on the listing: forty cards would otherwise mint forty live credentials per navigation.
+
+> **Trap.** `text` is decided from `FileTypes::isPlainText()` — the catalogue's **canonical** type — and never from the sniffed one. `finfo` reports `text/plain` for a great many things that are not documents, and `.rtf` carries `text/plain` as a sniffer *alias* while being control words nobody reads by eye. `.csv` is text too and is claimed earlier by the spreadsheet renderer, which is the better answer for the same bytes. To make a new format previewable as text, add it to the catalogue; there is no second list.
+
+> **Trap.** Markdown is shown as text, not rendered. Formatting it means a parser *and* a sanitiser — a defence that has to be correct to be safe — where interpolating into a `<pre>` makes escaping a property of the mechanism. Same reasoning as `OfficeRenderer` no longer inserting a spreadsheet as markup.
+
+> **Trap.** Text is read **to a ceiling**, not gated above a size the way a Word document is. A log or an export is routinely enormous and routinely only interesting at the top, so the useful answer is the beginning of it now rather than a dialog asking whether 60 MB is acceptable. The reader is cancelled at the ceiling, so the rest is never fetched, and the footer says what was shown and where to get the rest.
 
 > **Trap.** Media is served as a real `BinaryFileResponse`, not a streamed one. A `<video>` seeks with a Range request, and a streamed response answers one with the whole file and a 200 — so the player either cannot seek or re-downloads from the start on every scrub.
 

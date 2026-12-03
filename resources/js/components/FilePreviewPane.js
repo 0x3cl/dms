@@ -1,6 +1,7 @@
 import { computed, defineComponent } from 'vue';
 import LoadingFrame from './LoadingFrame';
 import OfficeRenderer from './OfficeRenderer';
+import TextRenderer from './TextRenderer';
 
 /**
  * The thing a preview actually renders, without any chrome around it.
@@ -17,12 +18,13 @@ import OfficeRenderer from './OfficeRenderer';
  * we run and a URL we hand to Microsoft would be a template deciding whether
  * a confidential document leaves the building.
  *
- * Five modes: `document` (a PDF or an Office file), `image`, `video`, `audio`
- * and `none`, which says so plainly rather than showing an empty frame.
+ * Six modes: `document` (a PDF or an Office file), `text`, `image`, `video`,
+ * `audio` and `none`, which says so plainly rather than showing an empty
+ * frame.
  */
 export default defineComponent({
     name: 'FilePreviewPane',
-    components: { LoadingFrame, OfficeRenderer },
+    components: { LoadingFrame, OfficeRenderer, TextRenderer },
     props: {
         /**
          * The server's descriptor:
@@ -104,6 +106,18 @@ export default defineComponent({
             class="min-h-0 flex-1" />
 
         <LoadingFrame v-else-if="framed" :src="frameSrc" :title="file.name" class="min-h-0 flex-1" />
+
+        <!-- Plain text and Markdown, read from our own stream and drawn as
+             text. Markdown is deliberately not rendered: formatting it means
+             a parser and a sanitiser, where a <pre> makes escaping a property
+             of the mechanism. -->
+        <TextRenderer
+            v-else-if="mode === 'text'"
+            :src="file.src"
+            :name="file.name"
+            :size="file.size || 0"
+            :download-url="file.can_download ? file.download_url : null"
+            class="min-h-0 flex-1" />
 
         <div v-else-if="mode === 'image'" class="flex min-h-0 flex-1 items-center justify-center p-4 sm:p-6">
             <!-- object-contain, so a tall scan and a wide diagram both

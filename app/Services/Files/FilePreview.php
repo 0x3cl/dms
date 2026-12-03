@@ -8,6 +8,7 @@ use App\Models\File;
 use App\Models\ShareLink;
 use App\Models\User;
 use App\Services\Access\AccessResolver;
+use App\Support\FileTypes;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
@@ -32,6 +33,10 @@ use Illuminate\Support\Str;
  * - **Images, video and audio** render natively, straight from our own stream
  *   route: an `<img>`, a `<video>`, an `<audio>`. No third party is involved
  *   and nothing leaves the server.
+ * - **Plain text and Markdown** are drawn here, from our own stream, as text.
+ *   They had no branch at all — `modeFor()` tested the `image/`, `video/` and
+ *   `audio/` prefixes and never `text/` — so the one family every browser has
+ *   always been able to render was the one reported as having no preview.
  * - **Anything else** has no preview and says so, which is a better answer than
  *   an empty frame.
  *
@@ -328,6 +333,20 @@ class FilePreview
             $this->rendersLocally($bytes) => 'document',
             $this->clientRenderer($bytes) !== null => 'document',
             $this->mayLeaveForViewer($file, $bytes) => 'document',
+            /*
+             * After the renderers and before the media prefixes. After,
+             * because `.csv` is text and is better answered as a sheet —
+             * the client renderer claims it first. Before, because nothing
+             * below this line can match a `text/` type anyway and the order
+             * states the intent.
+             *
+             * Asked of the **catalogue** rather than of the sniffed type.
+             * `finfo` answers `text/plain` for a great many things that are
+             * not documents — and, more to the point, says nothing at all
+             * about whether this application is willing to draw them. A
+             * format admitted to the catalogue as text is one we are.
+             */
+            FileTypes::isPlainText($bytes->extensionName()) => 'text',
             str_starts_with($type, 'image/') && $type !== 'image/svg+xml' => 'image',
             str_starts_with($type, 'video/') => 'video',
             str_starts_with($type, 'audio/') => 'audio',
