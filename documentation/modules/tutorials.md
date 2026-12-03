@@ -18,18 +18,32 @@ Porting that machinery would have been dead code pretending to be capability, wh
 
 | Tour | Offered to | Covers |
 | --- | --- | --- |
-| Find your way around | everyone | the sidebar, bell, lightbulb, account menu |
-| Upload and track a document | `documents.create` | the form, types and code prefixes, visibility-set-once, the printed label |
-| Work with the office register | `documents-all.read` | the All tab, search, filters, and why the URL is shareable |
-| Track or scan a document | everyone | track-by-code and the camera |
-| Organise your files | `files.read` | folders, upload, the view toggle, preview |
-| Share a file or folder | `files.share` | the three privacy levels, inheritance, tagging at creation, share links |
-| Set up roles and permissions | `roles.write` | what a role is, and what a permission is *not* |
-| Your account and theme | everyone | tabs, theme, closing the account |
+| Find your way around | everyone | the sidebar and its groups, the module search, the dashboard's quick actions and tiles, the bell, access requests, the lightbulb, the connection lamp, the account menu |
+| Your account, face and theme | everyone | the three tabs, the avatar, signing in with either identifier, the theme, what closing it means |
+| Upload and track a document | `documents.create` | the form, types and code prefixes, **Save to**, the three levels, optional tagging, comments, stamping, the printed label as a credential |
+| Work with the register | `documents.read` | the four tabs and their badges, searching by title/code/filename, the filter dialog, the shareable URL, withdrawing and restoring |
+| Read a document and its history | `documents.read` | the action row, the in-page preview, versions, comments, the audit trail, Log action, the QR Tracker, the link, the tagged list |
+| Track or scan a document | everyone | the three methods, the two kinds of miss, what a code buys and what it does not |
+| Ask for access, and answer a request | `access-requests.read` | the refusal page, the ask, the header panel's three tabs, what granting writes, declining |
+| Organise your files | `files.read` | folders, upload and the tracking fields, the view toggle, search by code, the filter dialog, preview, the row menu, Replace vs re-upload, the trash |
+| Share a file or folder | `files.share` | the three levels, privacy on files only, inheritance, tagging at creation, one link and its terms, regenerating, per-open re-checks, who opened it, revoking |
+| Restore or erase something | `files.delete` | the two row actions, reviving the chain above an item, the delete batch, document-and-file as one, the confirmation code |
+| Read across other people's storage | `files.manage` | the account picker and closed accounts, what is listed, the badge's authority, that the read is recorded |
+| Read the activity trail | `activity-trails.read` | what it covers, search over snapshots, the filters, the detail row, recorded failures, live entries |
+| See where copies went | `download-logs.read` | how it differs from the activity trail, search, the IP and why it has its own permission |
+| Manage user accounts | `users.read` | one list for people and accounts, creating an account, the filters, closing one, what happens to their files |
+| Set up divisions and sections | `divisions.write` or `sections.write` | the code beside the name, why renaming is safe, what deleting takes, uniqueness within a division |
+| Arrange document types | `document-types.read` | groups first, managing them, All types, the abbreviation that locks, deleting a type |
+| Set what can be uploaded | `upload-settings.read` | one policy for every upload, the three panels, the catalogue, per-format size windows, the formats nobody may allow |
+| Set up roles and permissions | `roles.write` | what a role is, what a permission is *not*, the two grants worth pausing over, the sidebar following the role |
+
+There is a tour per sidebar group, and that is the property to keep rather than a count to admire: the modules most worth walking through are the ones a role reaches rarely — the trash, Browse Storage, the upload rules, the two reports — because a feature nobody is walked through is one people learn by guessing.
 
 `permission: null` is used only where the route genuinely is open to any signed-in user, which now includes the tracking tour: `/documents/track` is behind `auth`, because a tracking code is printed on the folder and is not a credential. Anybody with an account may track. Somebody without one has the public `/track`, which describes a public document and tells them only the classification of a restricted one, and a share link when they need a copy.
 
 > **Trap, and it happened during the screen merges.** An anchor a tour references but no markup defines is a *silent* break: the step is dropped or falls back and nothing fails. Folding "All Documents" into a tab and "Shared with Me" into My Files moved or removed three anchors between them — the register tour's page href, the upload tour's `add-button` (now `documents-upload`) and the sharing tour's `/files/shared` page. Scan the tour files for `[data-tour="…"]` and diff against the markup after touching any page a tour visits.
+
+> **A tour may have no `href`.** `document-page` is the one that does not: there is no fixed URL for "a document", so it runs on whichever one is open and is listed under `paths: ['/documents/view']`. Its second step carries a `fallback` saying to open a document first, which turns starting it from the wrong screen into an explanation rather than a tour that shows one slide and stops.
 
 > The sharing tour is the most consequential one in the set. The difference between *private* and *confidential* is the difference between "nobody unless I say so" and "not even through a folder I shared", and getting that wrong is a disclosure. It is explained there in those terms rather than as a list of levels.
 
@@ -82,16 +96,25 @@ Steps point at `data-tour="…"` attributes.
 
 | Anchor | Where |
 | --- | --- |
-| `sidebar`, `open-sidebar`, `content`, `notifications`, `tutorials`, `account` | `AdminShell.js` |
+| `sidebar`, `open-sidebar`, `module-search`, `content`, `notifications`, `tutorials`, `account`, `theme-toggle` | `AdminShell.js` |
+| `realtime-lamp` | `AppNavbar.js` |
+| `access-requests` | `AccessRequestsMenu.js` |
 | `index-search`, `index-entries`, `index-filters`, `add-button` | `IndexControls.js` |
 | `pagination` | `Pagination.js` |
 | `view-toggle` | `ViewToggle.js` |
-| `file-row` | `FileGrid.js` / `FileTable.js`, **first row only** |
-| `files-new-folder`, `files-upload` | `files/index.js` |
-| `document-title`, `document-file`, `document-visibility`, `document-submit` | `documents/form.js` |
-| `track-code` | `documents/track.js` |
-| `scanner` | `documents/scan.js` |
-| `account-tabs`, `theme-toggle` | `account/index.js`, `AdminShell.js` |
+| `file-row` | `FileGrid.js` / `FileTable.js`, **first row only** — also what the trash and Browse Storage are pointed at |
+| `dashboard-actions`, `dashboard-tiles` | `dashboard/index.js` |
+| `documents-tabs`, `documents-upload`, `documents-track`, `documents-filter` | `documents/index.js` |
+| `document-title`, `document-file`, `document-folder`, `document-visibility`, `document-recipients`, `document-comments-toggle`, `document-stamp`, `document-submit` | `documents/form.js` |
+| `document-actions`, `document-trail`, `document-log`, `document-qr`, `document-share`, `document-tagged`, `document-preview`, `document-versions`, `document-comments-button` | `documents/show.js` |
+| `track-methods`, `track-code` | `TrackDocumentCard.js` |
+| `scanner` | `QrScanner.js` |
+| `files-new-folder`, `files-upload`, `files-filter` | `files/index.js` |
+| `browse-owner` | `files/browse.js` |
+| `types-groups`, `types-add-group`, `types-all`, `types-note` | `document-types/index.js` |
+| `upload-tabs`, `upload-types` | `upload-settings/index.js` |
+| `roles-table` | `roles/index.js` |
+| `account-tabs`, `account-avatar` | `account/index.js` |
 
 > **An anchor a tour references but no markup defines is a silent break** — the step is dropped or falls back, and nothing fails. Both of those were caught by scanning the tour files for `[data-tour="…"]` and diffing against the markup; do that after adding a step.
 
@@ -113,7 +136,7 @@ They sit **outside `@layer`**, like the dark-theme rules, because driver.js inje
 | --- | --- |
 | `resources/js/tutorials/index.js` | The registry and the runner (`openTutorial`, `isTutorialAvailable`) |
 | `resources/js/tutorials/mascot.js` | `showMascot`, `hideMascot`, `beginMascotStepChange` |
-| `resources/js/tutorials/{system,documents,tracking,files,sharing,roles,account}.js` | The tours |
+| `resources/js/tutorials/{system,documents,tracking,access-requests,files,sharing,reports,directory,settings,roles,account}.js` | The tours |
 | `resources/js/components/TutorialMenu.js` | The lightbulb, mounted by `AdminShell` after `NotificationBell` |
 | `resources/js/composables/useCloseOnTutorial.js` | The event, and the hook overlays register with |
 | `public/images/mascot/staff/*.png` | Eighteen poses |

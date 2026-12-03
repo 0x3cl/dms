@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Deletion\DeclaresDependents;
+use App\Support\Deletion\Dependent;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -23,7 +25,7 @@ use Illuminate\Support\Collection;
  * `document_types.code` reaches a tracking code, which is why a group may be
  * renamed or deleted freely while a type effectively may not.
  */
-class DocumentTypeGroup extends Model
+class DocumentTypeGroup extends Model implements DeclaresDependents
 {
     use HasFactory;
 
@@ -50,5 +52,31 @@ class DocumentTypeGroup extends Model
     public static function ordered(): Collection
     {
         return self::query()->orderBy('position')->orderBy('name')->get(['id', 'code', 'name', 'description']);
+    }
+
+    /**
+     * What uses this group — advisory only.
+     *
+     * A group is how the type picker is arranged, not part of the record:
+     * `document_types.group_id` is `nullOnDelete`, so deleting a group
+     * rearranges a list and retires nothing. Its types fall under "Other",
+     * which is a real set with its own page rather than a gap. Blocking
+     * would make a mistyped heading permanent.
+     */
+    public function dependents(): array
+    {
+        return [
+            new Dependent(
+                'Document types in this group',
+                fn () => $this->types(),
+                blocking: false,
+                consequence: 'These are not retired — they move to Other and keep working.',
+            ),
+        ];
+    }
+
+    public function dependencyNoun(): string
+    {
+        return 'group';
     }
 }

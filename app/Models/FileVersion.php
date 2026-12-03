@@ -134,7 +134,7 @@ class FileVersion extends Model implements StoredBytes
     public function thumbnailPath(): string
     {
         return app(FilePathFactory::class)
-            ->thumbnailForVersion($this->file->public_id, $this->version);
+            ->thumbnailForVersion($this->file, (int) $this->version);
     }
 
     public function versionNumber(): int

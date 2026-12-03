@@ -2,14 +2,14 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { defineComponent, reactive, ref } from 'vue';
 import AdminShell from '../../components/AdminShell';
 import Card from '../../components/Card';
-import ConfirmActionModal from '../../components/ConfirmActionModal';
+import ConfirmDependencyModal from '../../components/ConfirmDependencyModal';
 import IndexControls from '../../components/IndexControls';
 import Pagination from '../../components/Pagination';
 import RowActions from '../../components/RowActions';
 
 export default defineComponent({
     name: 'RolesIndex',
-    components: { AdminShell, Card, ConfirmActionModal, Head, IndexControls, Link, Pagination, RowActions },
+    components: { AdminShell, Card, ConfirmDependencyModal, Head, IndexControls, Link, Pagination, RowActions },
     props: {
         roles: { type: Object, required: true },
         filters: { type: Object, required: true },
@@ -69,7 +69,7 @@ export default defineComponent({
                     search-placeholder="Search roles by name"
                     @search="search" />
             </div>
-            <div class="mt-6 overflow-x-auto">
+            <div data-tour="roles-table" class="mt-6 overflow-x-auto">
                 <table class="w-full min-w-[700px] text-left">
                     <thead class="border-y border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                         <tr>
@@ -108,14 +108,15 @@ export default defineComponent({
             <Pagination :pagination="roles" @page="page" />
         </Card>
 
-        <ConfirmActionModal
+        <ConfirmDependencyModal
             :open="deleting !== null"
             :processing="deleteProcessing"
+            :subject="deleting"
+            :endpoint="deleting ? '/roles/' + deleting.id + '/dependencies' : ''"
+            noun="role"
             title="Delete this role?"
             :message="'Deleting ' + (deleting?.name ?? '') + ' cannot be undone. Accounts holding it must be reassigned first.'"
             confirm-label="Delete"
-            tone="danger"
-            icon="fa-solid fa-trash"
             @close="deleting = null"
             @confirm="confirmDelete" />
     </AdminShell>

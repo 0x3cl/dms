@@ -4,6 +4,7 @@ import AdminShell from '../../components/AdminShell';
 import Badge from '../../components/Badge';
 import Card from '../../components/Card';
 import ConfirmActionModal from '../../components/ConfirmActionModal';
+import ConfirmDependencyModal from '../../components/ConfirmDependencyModal';
 import IndexControls from '../../components/IndexControls';
 import Pagination from '../../components/Pagination';
 import SearchableSelect from '../../components/SearchableSelect';
@@ -30,7 +31,7 @@ import { formatTimestamp } from '../../utils/format-date';
  */
 export default defineComponent({
     name: 'UsersIndex',
-    components: { AdminShell, Badge, Card, ConfirmActionModal, Head, IndexControls, Link, Pagination, RowActions, SearchableSelect, UserAvatar },
+    components: { AdminShell, Badge, Card, ConfirmActionModal, ConfirmDependencyModal, Head, IndexControls, Link, Pagination, RowActions, SearchableSelect, UserAvatar },
     props: {
         users: { type: Object, required: true },
         sections: { type: Array, default: () => [] },
@@ -60,35 +61,60 @@ export default defineComponent({
         const transferTo = ref('');
         const processing = ref(false);
 
-        const transferOptions = computed(() => [
-            { value: '', label: 'Nobody — leave them with this closed account' },
-            ...props.users.data
-                .filter((candidate) => candidate.id !== closing.value?.id)
-                .map((candidate) => ({
-                    value: candidate.id,
-                    label: `${candidate.name} (${candidate.employee_id})`,
-                })),
-        ]);
+        /*
+         * Which of the two answers was given — '' until one is.
+         *
+         * The picker used to stand alone and default to "Nobody", so an
+         * untouched dialog meant "leave everything with the closed
+         * account": the blank that the server's own refusal exists to
+         * reject, offered as the path of least resistance. Two choices with
+         * neither preselected is what makes it a decision; the endpoint
+         * still refuses a payload that says neither.
+         */
+        const choice = ref('');
+
+        const transferOptions = computed(() => props.users.data
+            .filter((candidate) => candidate.id !== closing.value?.id)
+            .map((candidate) => ({
+                value: candidate.id,
+                label: `${candidate.name} (${candidate.employee_id})`,
+            })));
+
+        /** What the account still holds, as the dependency check reported it. */
+        const holdings = ref(null);
+        const holdsSomething = computed(() => (holdings.value?.total ?? 0) > 0);
+
+        // An account holding nothing has nothing to decide about, so the
+        // question is not asked and Confirm is not held for it.
+        const closeBlocked = computed(() => holdsSomething.value
+            && (choice.value === '' || (choice.value === 'transfer' && !transferTo.value)));
 
         const cancelClose = () => {
             if (!processing.value) {
                 closing.value = null;
                 transferTo.value = '';
+                choice.value = '';
+                holdings.value = null;
             }
         };
 
         const confirmClose = () => {
             processing.value = true;
 
-            // No transferee is a decision, not a blank: `keep_files` is what
-            // says so, and the endpoint refuses a close that says neither.
+            const handingOver = choice.value === 'transfer' && transferTo.value;
+
             router.delete(`/users/${closing.value.id}`, {
-                data: { transfer_to: transferTo.value || null, keep_files: !transferTo.value },
+                data: {
+                    transfer_to: handingOver ? transferTo.value : null,
+                    keep_files: !handingOver,
+                },
                 preserveScroll: true,
                 onFinish: () => {
                     processing.value = false;
                     closing.value = null;
                     transferTo.value = '';
+                    choice.value = '';
+                    holdings.value = null;
                 },
             });
         };
@@ -125,9 +151,13 @@ export default defineComponent({
 
         return {
             cancelClose,
+            choice,
+            closeBlocked,
             closing,
             confirmClose,
             details,
+            holdings,
+            holdsSomething,
             filters,
             load,
             page,
@@ -259,24 +289,49 @@ export default defineComponent({
             </div>
         </ConfirmActionModal>
 
-        <ConfirmActionModal
+        <!--
+            The breakdown says what the account holds; the two choices below
+            are what to do about it. Neither is preselected, because the one
+            thing this dialog may not do is let an untouched form mean
+            "leave it all with an account nobody can sign in to".
+        -->
+        <ConfirmDependencyModal
             :open="Boolean(closing)"
             :processing="processing"
+            :subject="closing"
+            :endpoint="closing ? '/users/' + closing.id + '/dependencies' : ''"
+            noun="account"
             title="Close this account?"
-            :message="closing ? closing.name + ' will no longer be able to sign in. Their audit trail stays intact.' : ''"
+            :message="closing ? closing.name + ' will no longer be able to sign in. Their audit trail stays intact, and nothing they filed is deleted.' : ''"
             confirm-label="Close account"
-            tone="danger"
-            icon="fa-solid fa-user-slash"
+            :confirm-disabled="closeBlocked"
+            @loaded="holdings = $event?.holdings ?? null"
             @close="cancelClose"
             @confirm="confirmClose">
-            <div class="mt-5 text-left">
-                <span class="text-sm font-semibold text-slate-700">Hand their files and documents to</span>
-                <div class="mt-2">
-                    <SearchableSelect v-model="transferTo" :options="transferOptions" placeholder="Nobody" />
+            <div v-if="holdsSomething" class="mt-5 space-y-3 text-left">
+                <span class="text-sm font-semibold text-slate-700">What happens to what they hold</span>
+
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border p-3" :class="choice === 'transfer' ? 'border-[#07559e] bg-sky-50' : 'border-slate-200'">
+                    <input v-model="choice" type="radio" value="transfer" class="mt-1" />
+                    <span class="min-w-0">
+                        <span class="block text-sm font-semibold text-slate-800">Hand them to somebody</span>
+                        <span class="mt-1 block text-xs text-slate-500">Files, folders and tracked documents change owner. Who uploaded what does not change.</span>
+                    </span>
+                </label>
+
+                <div v-if="choice === 'transfer'" class="pl-7">
+                    <SearchableSelect v-model="transferTo" :options="transferOptions" placeholder="Choose an account" />
                 </div>
-                <p class="mt-1 text-xs text-slate-500">Nothing is deleted either way, and who uploaded what does not change. Leave them here and every file, folder and tracked document stays exactly where it is — but the owner can no longer sign in, so only an administrator reaches them, under this name in Browse Storage.</p>
+
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border p-3" :class="choice === 'keep' ? 'border-[#07559e] bg-sky-50' : 'border-slate-200'">
+                    <input v-model="choice" type="radio" value="keep" class="mt-1" />
+                    <span class="min-w-0">
+                        <span class="block text-sm font-semibold text-slate-800">Leave them with this closed account</span>
+                        <span class="mt-1 block text-xs text-slate-500">Everything stays exactly where it is. Nobody can sign in as this account, so only an administrator reaches them, under this name in Browse Storage.</span>
+                    </span>
+                </label>
             </div>
-        </ConfirmActionModal>
+        </ConfirmDependencyModal>
     </AdminShell>
 `,
 });

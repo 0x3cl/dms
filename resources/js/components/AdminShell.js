@@ -37,8 +37,8 @@ import useCloseOnTutorial from '../composables/useCloseOnTutorial';
  */
 const MODULES = [
     { key: 'dashboard', group: 'Overview', label: 'Dashboard', href: '/dashboard', icon: 'fa-solid fa-chart-line', permission: null },
-    { key: 'documents', group: 'Documents', label: 'Documents', href: '/documents', icon: 'fa-solid fa-folder', permission: 'documents.read' },
     { key: 'track', group: 'Documents', label: 'Track Document', href: '/documents/track', icon: 'fa-solid fa-magnifying-glass-location', permission: null },
+    { key: 'documents', group: 'Documents', label: 'Documents', href: '/documents', icon: 'fa-solid fa-folder', permission: 'documents.read' },
     { key: 'files', group: 'Storage', label: 'My Files', href: '/files', icon: 'fa-solid fa-folder-tree', permission: 'files.read' },
     { key: 'files-browse', group: 'Storage', label: 'Browse Storage', href: '/files/browse', icon: 'fa-solid fa-magnifying-glass', permission: 'files.manage' },
     { key: 'files-trash', group: 'Storage', label: 'Trash', href: '/files/trash', icon: 'fa-solid fa-trash-can', permission: 'files.delete' },
@@ -419,7 +419,7 @@ export default defineComponent({
                     <div class="mb-2 flex justify-end px-1 pt-3 lg:hidden">
                         <button type="button" class="flex h-9 w-9 items-center justify-center rounded-full text-2xl leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close modules menu" @click="sidebarOpen = false">&times;</button>
                     </div>
-                    <div ref="moduleSearchRoot" class="sticky top-0 z-30 -mx-3 mb-3 border-b border-slate-100 bg-white px-4 pb-3 pt-3">
+                    <div ref="moduleSearchRoot" data-tour="module-search" class="sticky top-0 z-30 -mx-3 mb-3 border-b border-slate-100 bg-white px-4 pb-3 pt-3">
                       <div class="relative">
                         <i class="fa-solid fa-magnifying-glass pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400" aria-hidden="true"></i>
                         <input

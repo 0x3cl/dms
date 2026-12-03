@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Division;
+use App\Support\Deletion\DependencyInspector;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -10,6 +11,8 @@ use Inertia\Response;
 
 class DivisionController extends Controller
 {
+    public function __construct(private readonly DependencyInspector $dependencies) {}
+
     public function index(Request $request): Response
     {
         $entries = $this->entries($request);
@@ -61,11 +64,19 @@ class DivisionController extends Controller
 
     public function destroy(Division $division): RedirectResponse
     {
-        // Sections cascade on delete and users fall back to null, so a division
-        // with either attached is refused rather than silently taking them with
-        // it.
-        if ($division->sections()->exists() || $division->users()->exists()) {
-            return back()->with('error', 'That division still has sections or staff assigned to it. Reassign them first.');
+        /*
+         * The same inspector the dialog asked before it offered the button.
+         * It is asked again here because a disabled button is a rule only
+         * the page keeps — a replayed request or a stale tab meets this.
+         *
+         * It replaces a hand-written pair of `exists()` calls that missed
+         * every soft-deleted child, so a division holding nothing but
+         * closed accounts read as empty.
+         */
+        $report = $this->dependencies->inspect($division);
+
+        if ($report->blocked()) {
+            return back()->with('error', $report->summary());
         }
 
         $division->delete();

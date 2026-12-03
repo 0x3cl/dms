@@ -48,9 +48,17 @@ class ItemShare extends Model
         return $this->morphTo()->withTrashed();
     }
 
+    /**
+     * The account this grant is addressed to, closed accounts included.
+     *
+     * `withTrashed()` so a share to somebody whose account has since been
+     * closed can still say whose it was. It widens nothing: every
+     * authorization path matches on the `user_id` **column**, never through
+     * this relation, which exists for the label alone.
+     */
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed();
     }
 
     public function division(): BelongsTo
@@ -140,7 +148,10 @@ class ItemShare extends Model
     public function granteeLabel(): string
     {
         return match ($this->grantee_type) {
-            GranteeType::User => $this->user?->name ?? 'Deleted account',
+            // `displayName()`, not a hand-written string: this one said
+            // "Deleted account", which is wrong twice — the account was
+            // closed, not deleted, and it still owns what it owned.
+            GranteeType::User => $this->user?->displayName() ?? 'Unknown account',
             GranteeType::Division => $this->division?->name ?? 'Deleted division',
             GranteeType::Section => $this->section?->name ?? 'Deleted section',
             GranteeType::Role => Role::query()->whereKey($this->role_id)->value('name') ?? 'Deleted role',

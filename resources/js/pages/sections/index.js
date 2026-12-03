@@ -2,14 +2,14 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { defineComponent, reactive, ref } from 'vue';
 import AdminShell from '../../components/AdminShell';
 import Card from '../../components/Card';
-import ConfirmActionModal from '../../components/ConfirmActionModal';
+import ConfirmDependencyModal from '../../components/ConfirmDependencyModal';
 import IndexControls from '../../components/IndexControls';
 import Pagination from '../../components/Pagination';
 import RowActions from '../../components/RowActions';
 
 export default defineComponent({
     name: 'SectionsIndex',
-    components: { AdminShell, Card, ConfirmActionModal, Head, IndexControls, Link, Pagination, RowActions },
+    components: { AdminShell, Card, ConfirmDependencyModal, Head, IndexControls, Link, Pagination, RowActions },
     props: {
         sections: { type: Object, required: true },
         divisions: { type: Array, default: () => [] },
@@ -109,14 +109,15 @@ export default defineComponent({
             <Pagination :pagination="sections" @page="page" />
         </Card>
 
-        <ConfirmActionModal
+        <ConfirmDependencyModal
             :open="deleting !== null"
             :processing="deleteProcessing"
+            :subject="deleting"
+            :endpoint="deleting ? '/sections/' + deleting.id + '/dependencies' : ''"
+            noun="section"
             title="Delete this section?"
             :message="'Deleting ' + (deleting?.name ?? '') + ' cannot be undone.'"
             confirm-label="Delete"
-            tone="danger"
-            icon="fa-solid fa-trash"
             @close="deleting = null"
             @confirm="confirmDelete" />
     </AdminShell>

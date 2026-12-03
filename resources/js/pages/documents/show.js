@@ -1200,7 +1200,7 @@ export default defineComponent({
                     <div>
                         <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Uploaded by</dt>
                         <dd class="mt-1 font-semibold text-slate-800">
-                            <PersonName :id="document.user?.id" :name="document.user?.name ?? document.uploader_name" />
+                            <PersonName :id="document.uploader?.id" :name="document.uploader?.name ?? document.uploader_name" :closed="Boolean(document.uploader?.deleted_at)" />
                         </dd>
                     </div>
                     <div>
@@ -1218,7 +1218,7 @@ export default defineComponent({
                 </dl>
 
                 <div v-if="document.visibility !== 'public' && (document.recipients?.length || removedViewers.length)" class="mt-6 border-t border-slate-200 pt-5">
-                    <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Tagged — these people can open it</p>
+                    <p data-tour="document-tagged" class="text-xs font-bold uppercase tracking-wide text-slate-500">Tagged — these people can open it</p>
                     <div v-if="document.recipients?.length" class="mt-2 flex flex-wrap gap-2">
                         <!-- The uploader's chip carries a remove control. Who a
                              document is for is chosen on the upload form, but
@@ -1261,18 +1261,18 @@ export default defineComponent({
                 </p>
 
                 <!-- File actions are plain links: these routes return the file itself. -->
-                <div class="mt-7 flex flex-wrap gap-3 border-t border-slate-200 pt-5">
+                <div data-tour="document-actions" class="mt-7 flex flex-wrap gap-3 border-t border-slate-200 pt-5">
                     <!-- The file is rendered below rather than behind a
                          button; what needs one is the trail, which is long and
                          read far less often. -->
-                    <button v-if="!viaLink" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#00aeef] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#009bd8]" @click="versionsOpen = false; commentsOpen = false; showingTrail = true">
+                    <button v-if="!viaLink" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#00aeef] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#009bd8]" data-tour="document-trail" @click="versionsOpen = false; commentsOpen = false; showingTrail = true">
                         <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Audit Trail
                         <span class="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-xs font-bold">{{ logs.total }}</span>
                     </button>
                     <a v-if="can.download" :href="downloadUrl" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-download" aria-hidden="true"></i>Download</a>
-                    <button v-if="isAuthenticated && !viaLink" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" @click="logging = true"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Log action</button>
-                    <button v-if="!viaLink" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" @click="showingQr = true"><i class="fa-solid fa-qrcode" aria-hidden="true"></i>QR Tracker</button>
-                    <button v-if="can.link" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" @click="openSharing"><i class="fa-solid fa-link" aria-hidden="true"></i>{{ link ? 'Manage link' : 'Share by link' }}</button>
+                    <button v-if="isAuthenticated && !viaLink" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-log" @click="logging = true"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Log action</button>
+                    <button v-if="!viaLink" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-qr" @click="showingQr = true"><i class="fa-solid fa-qrcode" aria-hidden="true"></i>QR Tracker</button>
+                    <button v-if="can.link" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-share" @click="openSharing"><i class="fa-solid fa-link" aria-hidden="true"></i>{{ link ? 'Manage link' : 'Share by link' }}</button>
                     <template v-if="can.manage">
                         <Link :href="'/documents/' + document.id + '/edit'" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-pen" aria-hidden="true"></i>Edit</Link>
                     </template>
@@ -1324,7 +1324,7 @@ export default defineComponent({
                 frame, and a format with no preview says so plainly rather
                 than showing an empty box.
             -->
-            <Card class="flex min-h-[70vh] flex-col">
+            <Card data-tour="document-preview" class="flex min-h-[70vh] flex-col">
                 <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
                     <div class="min-w-0">
                         <p class="text-xs font-bold uppercase tracking-[.18em] text-[#07559e]">Your file</p>
@@ -1393,6 +1393,7 @@ export default defineComponent({
                             :class="versionsOpen ? 'border-[#07559e] bg-sky-50 text-[#07559e]' : 'border-slate-300 text-slate-700 hover:bg-slate-50'"
                             :aria-expanded="versionsOpen ? 'true' : 'false'"
                             aria-controls="document-version-history"
+                            data-tour="document-versions"
                             @click="openVersions">
                             <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Versions
                         </button>
@@ -1406,6 +1407,7 @@ export default defineComponent({
                             :class="commentsOpen ? 'border-[#07559e] bg-sky-50 text-[#07559e]' : 'border-slate-300 text-slate-700 hover:bg-slate-50'"
                             :aria-expanded="commentsOpen ? 'true' : 'false'"
                             aria-controls="document-comments"
+                            data-tour="document-comments-button"
                             @click="openComments">
                             <i class="fa-solid fa-comment" aria-hidden="true"></i>Comments
                             <span v-if="versionComments.length" class="rounded-full bg-slate-100 px-1.5 text-[11px] font-bold text-slate-600">{{ versionComments.length }}</span>
@@ -1650,23 +1652,53 @@ export default defineComponent({
                         <li v-if="startsVersion(log, index)" class="px-3 pt-4 pb-1 text-[11px] font-bold uppercase tracking-wide text-slate-500">
                             <i class="fa-solid fa-clock-rotate-left mr-1.5" aria-hidden="true"></i>File version {{ log.version }}
                         </li>
+                        <!--
+                            One entry, in three lines rather than four.
+
+                            It was the action, the person, the time and the
+                            remark stacked flush left against the face, each
+                            in a different size — four ragged lines down the
+                            left of a half-width panel with the whole right
+                            side empty, so a column of entries read as one
+                            grey block and the eye had nothing to travel
+                            along. The badge sat on the avatar's outside
+                            corner with nothing to separate it from the text
+                            beside it, so it read as part of the sentence
+                            under it rather than as part of the face.
+
+                            So: what happened leads and when it happened is
+                            pushed to the right edge of the same line, which
+                            is what gives the row two anchors instead of one
+                            — a scan down the right reads the times, a scan
+                            down the left reads the actions. Who did it and
+                            which version it was about share the second line,
+                            because they are both qualifications of the first
+                            and neither earns a line of its own. The remark
+                            is last and is the only part that varies in
+                            length. The badge keeps its corner and gains a
+                            ring in the panel's own colour, which is what
+                            makes it sit *on* the face rather than between
+                            the two columns.
+                        -->
                         <li>
-                            <button type="button" class="flex w-full gap-4 rounded-xl px-3 py-3 text-left transition hover:bg-sky-50/60" @click="inspecting = log">
+                            <button type="button" class="group/entry flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-sky-50/60" @click="inspecting = log">
                                 <span class="relative mt-0.5 shrink-0">
                                     <UserAvatar
                                         :person="{ name: log.actor_name, profile_image: log.actor_profile_image, avatar_seed: log.actor_avatar_seed }"
                                         class="!h-10 !w-10 !text-xs" />
                                     <!-- The action, overlaid on the face: one glance
                                          answers both "who" and "what". -->
-                                    <span class="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#ffffff] text-[10px] shadow" :class="log.action_tone">
+                                    <span class="absolute -bottom-0.5 -right-0.5 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-white text-[9px] ring-2 ring-white" :class="log.action_tone">
                                         <i :class="log.action_icon" aria-hidden="true"></i>
                                     </span>
                                 </span>
                                 <span class="min-w-0 flex-1">
-                                    <span class="block text-sm font-bold text-slate-800">{{ log.action_label }}</span>
-                                    <PersonName :id="log.actor_id" :name="log.actor_name" class="block text-xs text-slate-500" />
-                                    <span class="block text-xs text-slate-400">
-                                        {{ formatTimestamp(log.occurred_at ?? log.created_at) }}
+                                    <span class="flex items-baseline justify-between gap-3">
+                                        <span class="truncate text-sm font-bold text-slate-800">{{ log.action_label }}</span>
+                                        <span class="shrink-0 text-[11px] text-slate-400">{{ formatTimestamp(log.occurred_at ?? log.created_at) }}</span>
+                                    </span>
+                                    <span class="mt-0.5 flex items-center gap-2">
+                                        <PersonName :id="log.actor_id" :name="log.actor_name" class="min-w-0 truncate text-xs text-slate-500" />
                                         <!-- Which bytes the entry was about.
                                              The version headings above group
                                              the list, but a row read on its
@@ -1680,11 +1712,15 @@ export default defineComponent({
                                              existed has no version to name,
                                              and inventing one would be a
                                              fabricated snapshot. -->
-                                        <span v-if="log.version" class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-bold text-slate-500">v{{ log.version }}</span>
+                                        <span v-if="log.version" class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">v{{ log.version }}</span>
                                     </span>
                                     <span v-if="log.remarks" class="mt-1.5 block truncate text-xs italic text-slate-600">{{ log.remarks }}</span>
                                 </span>
-                                <i class="fa-solid fa-chevron-right mt-1 shrink-0 text-xs text-slate-300" aria-hidden="true"></i>
+                                <!-- The affordance, on hover. The time now owns
+                                     the right edge, and a chevron permanently
+                                     beside it is a second thing competing for
+                                     the one place the eye lands. -->
+                                <i class="fa-solid fa-chevron-right mt-1.5 shrink-0 text-xs text-slate-300 opacity-0 transition group-hover/entry:opacity-100" aria-hidden="true"></i>
                             </button>
                         </li>
                         </template>

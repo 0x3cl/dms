@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\AccessRequestController;
 use App\Http\Controllers\ActivityTrailController;
+use App\Http\Controllers\AvatarController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DependencyController;
 use App\Http\Controllers\DivisionController;
 use App\Http\Controllers\DocumentCommentController;
 use App\Http\Controllers\DocumentController;
@@ -117,6 +119,24 @@ Route::get('/track', [PublicTrackingController::class, 'show'])
     ->middleware('throttle:30,1')
     ->name('tracking.public');
 
+/*
+ * Generated faces, drawn once and served from here.
+ *
+ * Outside `auth` for the same reason `/files/{owner}/{file}` is: a share
+ * link's landing page and the public tracking page both render people, and a
+ * face is a drawing of a seed rather than a disclosure about an account — it
+ * says nothing the page around it does not already say. What it replaces is
+ * worse on exactly that count: every reader's browser used to fetch each face
+ * from a third party, which told that third party who was looking at whom.
+ *
+ * Throttled generously. A page of thirty faces is thirty requests the first
+ * time it is opened and none afterwards, so the limit is set to pass that
+ * comfortably while still bounding a loop over invented seeds.
+ */
+Route::get('/avatars/face.svg', [AvatarController::class, 'show'])
+    ->middleware('throttle:240,1')
+    ->name('avatars.face');
+
 // Authenticated
 Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
@@ -142,8 +162,11 @@ Route::middleware(['auth'])->group(function () {
         Route::get('divisions/{division}/edit', [DivisionController::class, 'edit'])->name('divisions.edit');
         Route::match(['put', 'patch'], 'divisions/{division}', [DivisionController::class, 'update'])->name('divisions.update');
     });
-    Route::middleware('permission:divisions.delete')
-        ->delete('divisions/{division}', [DivisionController::class, 'destroy'])->name('divisions.destroy');
+    Route::middleware('permission:divisions.delete')->group(function () {
+        Route::delete('divisions/{division}', [DivisionController::class, 'destroy'])->name('divisions.destroy');
+        Route::get('divisions/{division}/dependencies', [DependencyController::class, 'division'])
+            ->name('divisions.dependencies');
+    });
 
     /*
      * Sections of a division, as JSON, for narrowing a section picker.
@@ -174,8 +197,11 @@ Route::middleware(['auth'])->group(function () {
         Route::get('sections/{section}/edit', [SectionController::class, 'edit'])->name('sections.edit');
         Route::match(['put', 'patch'], 'sections/{section}', [SectionController::class, 'update'])->name('sections.update');
     });
-    Route::middleware('permission:sections.delete')
-        ->delete('sections/{section}', [SectionController::class, 'destroy'])->name('sections.destroy');
+    Route::middleware('permission:sections.delete')->group(function () {
+        Route::delete('sections/{section}', [SectionController::class, 'destroy'])->name('sections.destroy');
+        Route::get('sections/{section}/dependencies', [DependencyController::class, 'section'])
+            ->name('sections.dependencies');
+    });
 
     /*
      * User accounts.
@@ -204,8 +230,11 @@ Route::middleware(['auth'])->group(function () {
         Route::post('users/{user}/avatar', [UserController::class, 'updateAvatar'])->name('users.avatar.update');
         Route::delete('users/{user}/avatar', [UserController::class, 'destroyAvatar'])->name('users.avatar.destroy');
     });
-    Route::middleware('permission:users.delete')
-        ->delete('users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+    Route::middleware('permission:users.delete')->group(function () {
+        Route::delete('users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+        Route::get('users/{user}/dependencies', [DependencyController::class, 'user'])
+            ->name('users.dependencies');
+    });
 
     /*
      * Documents.
@@ -270,6 +299,25 @@ Route::middleware(['auth'])->group(function () {
         ->post('documents/{document}/restore', [DocumentController::class, 'restore'])
         ->withTrashed()
         ->name('documents.restore');
+
+    /*
+     * And the other way out of the trash: erasing it for good.
+     *
+     * A trashed thing has exactly two answers wherever it is listed —
+     * restore it, or delete it permanently — and a withdrawn document offered
+     * only the first, so the one kind of row in the trash that could never be
+     * emptied was the document. Same grant as the restore for the same
+     * reason: this is the delete the delete made possible, not a second
+     * capability.
+     *
+     * The typed confirmation code is asserted in the controller, exactly as
+     * `/files/purge` asserts it. A purge is the one act nothing can undo, so
+     * it is the one act confirmed against the server rather than the page.
+     */
+    Route::middleware('permission:documents.delete')
+        ->post('documents/{document}/purge', [DocumentController::class, 'purge'])
+        ->withTrashed()
+        ->name('documents.purge');
 
     /*
      * File responses. These must be reached by a plain link or window.location
@@ -557,6 +605,10 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('document-types/{documentType}', [DocumentTypeController::class, 'destroy'])->name('document-types.destroy');
         Route::delete('document-type-groups/{documentTypeGroup}', [DocumentTypeGroupController::class, 'destroy'])
             ->name('document-type-groups.destroy');
+        Route::get('document-types/{documentType}/dependencies', [DependencyController::class, 'documentType'])
+            ->name('document-types.dependencies');
+        Route::get('document-type-groups/{documentTypeGroup}/dependencies', [DependencyController::class, 'documentTypeGroup'])
+            ->name('document-type-groups.dependencies');
     });
 
     // The upload policy. Its own module, because loosening what the office
@@ -591,8 +643,11 @@ Route::middleware(['auth'])->group(function () {
         Route::get('roles/{role}/edit', [RoleController::class, 'edit'])->name('roles.edit');
         Route::match(['put', 'patch'], 'roles/{role}', [RoleController::class, 'update'])->name('roles.update');
     });
-    Route::middleware('permission:roles.delete')
-        ->delete('roles/{role}', [RoleController::class, 'destroy'])->name('roles.destroy');
+    Route::middleware('permission:roles.delete')->group(function () {
+        Route::delete('roles/{role}', [RoleController::class, 'destroy'])->name('roles.destroy');
+        Route::get('roles/{role}/dependencies', [DependencyController::class, 'role'])
+            ->name('roles.dependencies');
+    });
 
     // Account
     Route::prefix('profile')->group(function () {

@@ -21,22 +21,34 @@ use Illuminate\Validation\ValidationException;
  * lives in the session, is spent on use, and expires, so a confirmation cannot
  * be harvested once and reused.
  *
- * **Moving to trash no longer carries one, and that is the point rather than a
- * relaxation.** There were two purposes, on the reasoning that a reversible act
- * and an irreversible one must not share a code. True — but it put the same
- * friction on both, and friction applied to everything is friction that stops
- * being read. People learned to type the digits to get past the dialog, which
- * is the habit the code was introduced to interrupt. It is spent only where
- * nothing can undo the outcome.
+ * **It is spent where the outcome reaches other people, not merely where it is
+ * irreversible.** Moving a file to the trash carries no code: it is reversible
+ * from a screen named after undoing it, and friction applied to everything is
+ * friction that stops being read — people learn to type the digits to get past
+ * the dialog, which is the habit the code exists to interrupt.
  *
- * `$purpose` therefore has one value today and is still a parameter, because it
- * is what binds a code to the act it was issued for. Collapsing it into an
- * unlabelled code would let one issued for some future confirmation satisfy a
- * purge.
+ * Withdrawing a **document** carries one even though it too can be undone, and
+ * that is the office's call rather than a drift in the rule above. A file in
+ * personal storage is one person's; a document on the register is a record
+ * other people hold the tracking code for, and withdrawing it stops a printed
+ * label opening, cuts off every reader it was shared with, and does so without
+ * telling any of them. The people who find out are not in the room, so the
+ * dialog is the only place the cost can be stated — and a row action sitting a
+ * few pixels from Edit is exactly where a misclick lands.
+ *
+ * `$purpose` is what binds a code to the act it was issued for: a code minted
+ * for a withdrawal must not satisfy a purge, which is the one act nothing can
+ * undo. Each purpose has its own session key for that reason.
  */
 class DeletionConfirmation
 {
     public const PURPOSE_PURGE = 'purge';
+
+    /** Taking a document off the register; reversible, and still confirmed. */
+    public const PURPOSE_WITHDRAW = 'withdraw';
+
+    /** Every purpose a code may be minted for. */
+    public const PURPOSES = [self::PURPOSE_PURGE, self::PURPOSE_WITHDRAW];
 
     /** How long an issued code stays good. */
     private const TTL_SECONDS = 600;

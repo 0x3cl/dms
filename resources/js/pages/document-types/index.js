@@ -2,7 +2,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { defineComponent, ref } from 'vue';
 import AdminShell from '../../components/AdminShell';
 import Card from '../../components/Card';
-import ConfirmActionModal from '../../components/ConfirmActionModal';
+import ConfirmDependencyModal from '../../components/ConfirmDependencyModal';
 import RowActions from '../../components/RowActions';
 
 /**
@@ -20,7 +20,7 @@ import RowActions from '../../components/RowActions';
  */
 export default defineComponent({
     name: 'DocumentTypesIndex',
-    components: { AdminShell, Card, ConfirmActionModal, Head, Link, RowActions },
+    components: { AdminShell, Card, ConfirmDependencyModal, Head, Link, RowActions },
     props: {
         groups: { type: Array, required: true },
         /** The types with no group, as a set of their own. */
@@ -56,16 +56,16 @@ export default defineComponent({
                     </p>
                 </div>
                 <div class="flex shrink-0 flex-wrap gap-3">
-                    <Link href="/document-types/group/all" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
+                    <Link data-tour="types-all" href="/document-types/group/all" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
                         <i class="fa-solid fa-list" aria-hidden="true"></i>All types<span class="text-slate-400">{{ totals.types }}</span>
                     </Link>
-                    <Link href="/document-type-groups/create" class="inline-flex items-center gap-2 rounded-lg bg-[#00aeef] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#009bd8]">
+                    <Link data-tour="types-add-group" href="/document-type-groups/create" class="inline-flex items-center gap-2 rounded-lg bg-[#00aeef] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#009bd8]">
                         <i class="fa-solid fa-plus" aria-hidden="true"></i>Add group
                     </Link>
                 </div>
             </div>
 
-            <div class="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div data-tour="types-groups" class="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <!-- A card rather than a row: a group is a place you open, and
                      the two numbers on it are the ones somebody checks before
                      opening or deleting one. -->
@@ -125,22 +125,23 @@ export default defineComponent({
                 </p>
             </div>
 
-            <div class="mt-7 rounded-xl bg-sky-50 p-4 text-sm text-slate-700">
+            <div data-tour="types-note" class="mt-7 rounded-xl bg-sky-50 p-4 text-sm text-slate-700">
                 <p><strong class="font-bold">A group is how the list is arranged.</strong> It gates nothing and never appears in a tracking code, so renaming or deleting one is safe — deleting moves its types to Other rather than retiring them.</p>
                 <p class="mt-2"><strong class="font-bold">A type is part of the record.</strong> Its abbreviation is stamped into every tracking code it has issued, and those are printed on folders — which is why the abbreviation locks once the first code goes out.</p>
             </div>
         </Card>
 
-        <ConfirmActionModal
+        <!-- The breakdown states what moves to Other, so the sentence here
+             is only the part the server cannot know: what a group is. -->
+        <ConfirmDependencyModal
             :open="deleting !== null"
             :processing="processing"
+            :subject="deleting"
+            :endpoint="deleting ? '/document-type-groups/' + deleting.id + '/dependencies' : ''"
+            noun="group"
             title="Delete this group?"
-            :message="deleting?.types_count
-                ? 'The ' + deleting.types_count + ' type(s) under ' + deleting.name + ' are not retired — they move to Other and keep working. A group is only how the list is arranged.'
-                : 'Nothing is filed under ' + (deleting?.name ?? '') + '.'"
+            :message="'A group is only how the type list is arranged. Deleting ' + (deleting?.name ?? '') + ' retires nothing.'"
             confirm-label="Delete group"
-            tone="danger"
-            icon="fa-solid fa-trash"
             @close="deleting = null"
             @confirm="confirmDelete" />
     </AdminShell>

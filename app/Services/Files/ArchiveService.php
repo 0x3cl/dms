@@ -469,16 +469,31 @@ class ArchiveService
         return $candidate;
     }
 
-    /** A private scratch file, outside anything the web server serves. */
+    /**
+     * A private scratch file, outside anything the web server serves.
+     *
+     * **On the managed disk, and that is the fix rather than a tidy-up.**
+     * `ZipArchive` needs a real local path, so this used to be built with
+     * `storage_path()` directly — which `Storage::fake()` cannot intercept,
+     * so every test run wrote real archives into the developer's own
+     * `storage/` and, because `deleteFileAfterSend()` never fires when no
+     * response is actually sent, left them there. There were 713 when this
+     * was found. Going through the disk means the fake redirects it, the
+     * housekeeping that sweeps `tmp/` reaches it, and the path is still the
+     * real local one `ZipArchive` requires.
+     *
+     * `FilePathFactory` names it, as it names every other path.
+     */
     private function scratchPath(string $prefix): string
     {
-        $directory = storage_path('app/private/tmp');
+        $relative = $this->paths->scratch($prefix);
+        $disk = $this->storage->disk();
 
-        if (! is_dir($directory)) {
-            mkdir($directory, 0750, true);
-        }
+        // `makeDirectory` rather than `mkdir`: the disk's root is wherever
+        // the disk says it is, which under a fake is a temporary directory.
+        $disk->makeDirectory(dirname($relative));
 
-        return $directory.'/'.$prefix.'-'.Str::random(32).'.zip';
+        return $disk->path($relative);
     }
 
     private function assert(User $actor, File|Folder $item, FileAbility $ability, string $message): void

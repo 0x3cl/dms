@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\DocumentAction;
 use App\Models\Concerns\HasPublicId;
+use App\Support\Deletion\DeclaresDependents;
+use App\Support\Deletion\Dependent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -33,7 +35,7 @@ use Spatie\Permission\Traits\HasRoles;
  * A direct per-user grant (spatie's `model_has_permissions`) adds to the
  * role's set and never subtracts from it — see documentation/modules/roles.md.
  */
-class User extends Authenticatable
+class User extends Authenticatable implements DeclaresDependents
 {
     use HasFactory, HasPublicId, HasRoles, Notifiable, SoftDeletes;
 
@@ -229,5 +231,71 @@ class User extends Authenticatable
     public function receivesBroadcastNotificationsOn(): string
     {
         return 'users.'.$this->id;
+    }
+
+    /**
+     * What this account still holds — advisory, never blocking.
+     *
+     * Closing an account must never delete a document, so nothing here
+     * refuses. What these entries do is make the cost of the choice visible
+     * on the screen that asks for it: leaving storage with a closed account
+     * is a real answer with a real consequence — nobody can sign in as it,
+     * so its files are reachable only through Browse Storage — and that
+     * cost was previously invisible behind a blank picker.
+     *
+     * Every count is over trashed rows too, because an account whose items
+     * are all in its own trash still holds them, and reporting nothing
+     * would close it with no choice offered at all.
+     */
+    /**
+     * How a closed account is named, everywhere it is named.
+     *
+     * "(closed account)" rather than "deleted": a soft-deleted account
+     * still exists, still owns its files, and Browse Storage lists them
+     * under this very label so they do not read as destroyed. Saying
+     * "deleted" would contradict the one promise that screen makes.
+     *
+     * This is the string, in one place, because it was written by hand in
+     * three — and one of those three said "Deleted account", which was the
+     * drift this prevents.
+     */
+    public const CLOSED_SUFFIX = '(closed account)';
+
+    /** The name to show, qualified when the account can no longer sign in. */
+    public function displayName(): string
+    {
+        return $this->trashed()
+            ? $this->name.' '.self::CLOSED_SUFFIX
+            : (string) $this->name;
+    }
+
+    public function dependents(): array
+    {
+        return [
+            new Dependent(
+                'Folders',
+                fn () => Folder::query()->where('user_id', $this->getKey())->where('is_root', false),
+                blocking: false,
+                consequence: 'Nothing is deleted. Hand them over, or leave them with the closed account.',
+            ),
+            new Dependent(
+                'Files',
+                fn () => File::query()->where('user_id', $this->getKey()),
+                blocking: false,
+                consequence: 'Nothing is deleted. Hand them over, or leave them with the closed account.',
+            ),
+            new Dependent(
+                'Tracked documents',
+                fn () => Document::query()->where('user_id', $this->getKey()),
+                blocking: false,
+                consequence: 'These stay on the register and keep opening. Who uploaded them does not change.',
+                nameColumn: 'title',
+            ),
+        ];
+    }
+
+    public function dependencyNoun(): string
+    {
+        return 'account';
     }
 }

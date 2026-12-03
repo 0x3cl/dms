@@ -1,10 +1,12 @@
 /**
- * Personal storage: folders, uploading, the two views, previewing.
+ * Personal storage: folders, uploading, the row menu, previewing, versions —
+ * and the two screens beside it, the trash and an administrator's read across
+ * everybody's storage.
  */
-export default {
+const manager = {
     key: 'file-manager',
     label: 'Organise your files',
-    hint: 'Folders, upload, grid or table, preview',
+    hint: 'Folders, upload, preview, versions',
     module: 'Storage',
     icon: 'fa-solid fa-folder-tree',
     paths: ['/files'],
@@ -16,14 +18,14 @@ export default {
                 {
                     popover: {
                         title: 'Your own storage, {name}',
-                        description: 'Everything here is private until you change its privacy or share it. Nobody else sees it, including administrators — they can audit that a file exists, not open it.',
+                        description: 'Everything here is private until you change its privacy or share it. What other people have given you is listed at the top of this screen, badged so it reads apart from your own files — there is no separate "shared with me" page to remember.',
                     },
                 },
                 {
                     element: '[data-tour="files-new-folder"]',
                     popover: {
                         title: 'Folders',
-                        description: 'A new folder takes the privacy of the folder it is created in, so a folder inside a confidential one starts confidential too.',
+                        description: 'A new folder takes the privacy of the folder it is created in, so a folder inside a confidential one starts confidential too. The dialog is also where you name the people it is for — everything you put inside follows.',
                     },
                     fallback: {
                         title: 'Creating folders',
@@ -34,7 +36,7 @@ export default {
                     element: '[data-tour="files-upload"]',
                     popover: {
                         title: 'Uploading',
-                        description: 'Several files at once. Which formats and what size are allowed is set by your administrator.',
+                        description: 'Several files at once, and what is allowed is set by your administrator. Choose a single file and the dialog asks for a title, a type and a privacy level — because every file uploaded here is filed as a tracked document either way, and those fields are the difference between your description of it and the system guessing from the filename. A batch is given a code each.',
                     },
                 },
                 {
@@ -48,21 +50,166 @@ export default {
                     element: '[data-tour="index-search"]',
                     popover: {
                         title: 'Search and sort',
-                        description: 'Search names in this folder. In the table view, the column headings sort.',
+                        description: 'Search names in this folder, and tracking codes too: if all you have is the code off a folder, this box will find the file. In the table view, the column headings sort.',
+                    },
+                },
+                {
+                    element: '[data-tour="files-filter"]',
+                    popover: {
+                        title: 'Filter',
+                        description: 'Sharing, files or folders, file type, owner, a date range, and the sort — all in one dialog rather than a row of selects that each reload the page. The number on the button is how many are in force.',
+                    },
+                    fallback: {
+                        title: 'Filter',
+                        description: 'The Filter button narrows this folder by sharing, kind, type, owner and date.',
                     },
                 },
                 {
                     element: '[data-tour="file-row"]',
                     popover: {
                         title: 'Opening a file',
-                        description: 'Click a file to preview it full-screen, without downloading it. PDFs and images open in place; other formats offer a download instead, because browsers cannot display them.',
+                        description: 'Click a file to preview it full-screen without downloading it. Word, Excel, PDFs, images, video and audio are drawn here, on this server — nothing goes out to an outside service. PowerPoint and the old .doc and .xls formats are the exception and say so.',
                     },
                     fallback: {
                         title: 'Opening a file',
                         description: 'Once you have uploaded something, clicking it opens a full-screen preview — no download needed. Escape closes it, and the arrow keys move between files.',
                     },
                 },
+                {
+                    element: '[data-tour="file-row"]',
+                    popover: {
+                        title: 'Everything else is in the row menu',
+                        description: 'The kebab on a row: preview, download, copy or move to a folder you pick, rename, extract a zip, change privacy, share a link, delete. Only what you are allowed on that item is listed.',
+                    },
+                    fallback: {
+                        title: 'The row menu',
+                        description: 'Each file and folder carries a menu with copy, move, rename, share, privacy and delete on it — showing only what you may do to that item.',
+                    },
+                },
+                {
+                    element: '[data-tour="file-row"]',
+                    popover: {
+                        title: 'Replace, rather than upload again',
+                        description: 'Replace file in the same menu saves the next version: the file keeps its name, its URL, its tracking code, its printed label, its share link and its whole history, and the copy it replaced stays readable under Version history. Uploading a second copy instead gives you two unrelated documents.',
+                    },
+                    fallback: {
+                        title: 'Replace, rather than upload again',
+                        description: 'Replace file in a row menu saves a new version in place, keeping the name, the link and the history. Version history lists every earlier copy.',
+                    },
+                },
+                {
+                    popover: {
+                        title: 'Nothing is deleted outright',
+                        description: 'Delete moves things to Trash, and deleting a folder takes everything in it as one act — so restoring the folder brings all of it back together. Erasing for good is a second, separate decision.',
+                    },
+                },
             ],
         },
     ],
 };
+
+const trash = {
+    key: 'files-trash',
+    label: 'Restore or erase something',
+    hint: 'The trash, and what comes back with what',
+    module: 'Storage',
+    icon: 'fa-solid fa-trash-can',
+    paths: ['/files/trash'],
+    permission: 'files.delete',
+    pages: [
+        {
+            href: '/files/trash',
+            steps: [
+                {
+                    popover: {
+                        title: 'Everything you have deleted',
+                        description: 'Files, folders and withdrawn documents, in one list — this is the screen named after "I deleted something, where is it", so anything that can be brought back is here.',
+                    },
+                },
+                {
+                    element: '[data-tour="file-row"]',
+                    popover: {
+                        title: 'Two things you can do',
+                        description: 'Restore, or delete permanently. Nothing else: a trashed item cannot be renamed, moved, shared or previewed. The Restore hint says where it is going back to.',
+                    },
+                    fallback: {
+                        title: 'Two things you can do',
+                        description: 'Each row offers Restore and Delete permanently, and nothing else. The trash is empty at the moment.',
+                    },
+                },
+                {
+                    popover: {
+                        title: 'A restore puts the place back too',
+                        description: 'If the folder an item lived in was deleted with it, restoring brings that chain back as well — otherwise the file would return somewhere no screen can reach. Where the original folder is genuinely gone it lands at the top of your storage, and where the name is taken it is numbered; either way the trail says which happened.',
+                    },
+                },
+                {
+                    popover: {
+                        title: 'And it brings back exactly what went together',
+                        description: 'Restoring a folder revives everything that one delete took, and nothing else. Something you threw away last week, inside a folder you deleted today, stays in the trash — you never asked for that back.',
+                    },
+                },
+                {
+                    popover: {
+                        title: 'A document and its file move as one',
+                        description: 'Withdrawing a tracked document takes its file with it, and deleting the file withdraws the document — so a document can never be left on the register with no file to open. Restoring either brings both back, under the tracking code already printed on paper.',
+                    },
+                },
+                {
+                    popover: {
+                        title: 'Erasing is the one thing with no way back',
+                        description: 'Delete permanently unlinks the bytes for good. The dialog shows a four-digit code the server issued and you type it in — not because four digits are a secret, but because confirming a dialog without reading it is a habit, and this interrupts it. Moving something to the trash asks for no code, since that can be undone.',
+                    },
+                },
+            ],
+        },
+    ],
+};
+
+const browse = {
+    key: 'files-browse',
+    label: 'Read across other people’s storage',
+    hint: 'For administrators — what it does and does not show',
+    module: 'Storage',
+    icon: 'fa-solid fa-magnifying-glass',
+    paths: ['/files/browse'],
+    permission: 'files.manage',
+    pages: [
+        {
+            href: '/files/browse',
+            steps: [
+                {
+                    popover: {
+                        title: 'Somebody else’s storage',
+                        description: 'The administrator’s read across the file manager. It is one screen rather than a second file manager: you are looking at what an account holds, by the same rule that decides every other read.',
+                    },
+                },
+                {
+                    element: '[data-tour="browse-owner"]',
+                    popover: {
+                        title: 'Choose the account',
+                        description: 'The screen opens on the accounts, each one a folder: open it to walk that person’s storage, and use the Accounts crumb to come back out. Closed accounts are folders here too, and labelled as closed — their owner cannot sign in any more, so this screen is the only way to reach what they still hold.',
+                    },
+                    fallback: {
+                        title: 'Choose the account',
+                        description: 'Open an account folder, or pick one at the top of the page — closed accounts included.',
+                    },
+                },
+                {
+                    popover: {
+                        title: 'What is listed, and what is not',
+                        description: 'Only what you are allowed to open. A card badged "Administrator view" is something you are reading on your role rather than because it was given to you — the badge comes from the reason access was granted, so it never claims somebody shared with you when they did not.',
+                    },
+                },
+                {
+                    popover: {
+                        title: 'And every look is recorded',
+                        description: 'Previewing or downloading from here writes to the activity trail under your name, with the office you sit in, exactly as it would in your own storage. An administrator’s read is not a quiet one.',
+                    },
+                },
+            ],
+        },
+    ],
+};
+
+export default [manager, trash, browse];

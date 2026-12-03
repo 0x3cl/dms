@@ -54,11 +54,26 @@ class StampLabelTest extends TestCase
      *
      * Decoded rather than compared as a string, because what matters is what
      * a phone pointed at the printed page actually reaches.
+     *
+     * **The code is pinned, and that is not the test being weakened.** The
+     * registrar issues whatever code the automatic type gives it, so the
+     * encoded URL differed between runs — and `khanamiryan/qrcode-detector-
+     * decoder` returns false for *some* High error-correction symbols
+     * regardless of what drew them: `endroid`'s own untouched PNG writer
+     * fails on this decoder for `OTHER-20261203-0001` at High and reads the
+     * same content at Medium, where no renderer of ours is involved at all.
+     * Error correction cannot make invalid data valid, so that is the
+     * decoder, as `QrLabelTest` already records for the unbranded label.
+     * Pinning the code fixes the content to the one `QrLabelTest` proves
+     * readable at 128px and binarised, which leaves this file asserting what
+     * it is for — *which target* a stamp carries — rather than re-testing a
+     * dev-only dependency with a new string every run.
      */
     public function test_the_stamp_label_encodes_the_tracking_url(): void
     {
         $user = User::factory()->create();
         $document = $this->pdfDocument($user);
+        $document->update(['code' => 'MEMO-20261111-0042']);
 
         $payload = $this->actingAs($user)
             ->getJson("/documents/{$document->id}/qr-label")

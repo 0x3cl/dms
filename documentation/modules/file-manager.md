@@ -34,6 +34,38 @@ Batch endpoints take arrays of `public_id`, revalidate **each item individually*
 
 A refusal is a `ValidationException`, not a 403, so it arrives as the flash the shell already knows how to render. The module permission on the route is the outer gate; the resolver decides which item it applies to.
 
+## Where the bytes live
+
+One private disk, `documents`, with no symlink into `public/`, so nothing under it is reachable at any URL — every byte is served by a controller that has already asked `AccessResolver`. `App\Services\Files\FilePathFactory` is the only place a path is built, and every path is `{section}/{YYYY}/{MM}/{a name this application generated}`:
+
+```
+files/2026/11/0H7k…Pd.pdf               the bytes
+files/2026/11/0H7k…Pd-thumb.webp        its thumbnail
+files/2026/11/0H7k…Pd-v2.pdf            its second version, beside the first
+files/2026/11/MEMO-20261103-0004.png    its document's QR label
+tmp/zip-…                               scratch, owned by one request
+```
+
+**No user input ever reaches a path**, and in particular no uploaded filename: the stem is a `public_id` this application generated or a tracking code it issued, and the typed name survives only as `original_name`, used to name the download. That is the whole defence against traversal and collision, and it is structural rather than a filter — there is nothing to sanitise, because there is no input. It is also why extracting a zip is safe: an archive entry never chooses where its bytes land.
+
+**The date replaced a two-character hash shard**, and the reason is maintenance rather than correctness. A path has two jobs: spread files over enough directories that none becomes slow to list, and be something a person can stand in front of with a shell. The shard did the first and actively prevented the second — 2,250 directories of two files each, named after nothing, with no way to ask "what came in last month", "how fast is this growing" or "what can be archived" short of a database query joined against a directory walk; and every byte of every kind sat in one undifferentiated namespace. A date does both: it bounds a directory the way a hash does, `du -sh files/2026/*` is a growth chart, a month is a backup unit, and it is **immutable** where anything derived from ownership or foldering would have to be rewritten every time a file moved or an account was handed over.
+
+A file's versions and thumbnails take the **file's own** month rather than the month they were written, so everything one file occupies on disk is still one directory listing — the property the shard had, kept deliberately.
+
+Two rules keep it honest. **Derive on write, read from the column**: this class decides where the *next* write goes, and `files.storage_path` / `file_versions.storage_path` are the only authority at read time, because a version's extension may differ from its file's current one. And **every path derives from a row**, which is why each method takes a `File` or a `Document` rather than loose strings — a caller holding only a `public_id` cannot know the date, and a scheme that can be half-known is one that silently answers with the wrong directory.
+
+**A QR label is filed beside the bytes it labels**, in the same directory, and takes the **file's** month rather than its document's — for the same reason a version and a thumbnail do. It briefly had a section of its own, and that was the wrong cut: a label is not a kind of storage, it is one of the things a tracked file consists of, a sticker for the folder the bytes are in. Filed apart, answering "what does this document occupy on disk" meant two directories and a join, and deleting, archiving or restoring one month's filing meant remembering the second place — which is exactly how the label came to be the one artefact a purge forgot. A document whose file is gone falls back to its own month.
+
+Only its *directory* is derived, which is the exception that proves the rule above. `documents.qr_code_path` stays the bare `{CODE}.png` it has always been, because that column is the key `downloadQr()` matches a requested name against before it touches the disk, and it travels as one URL segment. It cannot collide with the bytes beside it: a `public_id` is 26 characters with no hyphen and a tracking code is not. `downloadQr()` tries the current path, then the `labels/` section labels spent one revision in, then the flat `qrcodes/`, then the public disk where the oldest sit.
+
+### Housekeeping
+
+`php artisan files:reorganize` moves an existing store into this layout. It is a **dry run unless given `--apply`**; it copies, verifies, updates the column and only then unlinks, so an interruption leaves a duplicate byte rather than a row pointing at nothing; and it is idempotent, so it can simply be run again. A row whose bytes are missing is reported and left alone rather than having its column rewritten to a path with nothing at it.
+
+`php artisan files:purge --disk` sweeps the other direction — **bytes no row points at** — which nothing did before, and it was the gap that mattered: `--orphans` sweeps orphaned *rows*, so every byte written by a path later rolled back, and everything left behind by a `migrate:fresh`, simply stayed. On the installation where this was found that was 3,730 blobs and 2,852 labels, 346 MB, against a database holding sixteen files. Three things keep it safe: it reads the whole reference set first and **refuses to delete anything if that set is empty** — far more often an unmigrated database than an empty store; a thumbnail is matched by its file's *derived* path rather than by name, since it has no column; and `tmp/` answers to age instead of reference, because nothing ever points at it.
+
+Two leaks were closed alongside the move. **A purge now unlinks the document's QR label**: `FileStorage::delete()` takes the bytes, every superseded version and every thumbnail, but a label is the one artefact of a document that is not a `files` row, so `FileManager::purge()` asks `QrLabelService::forget()` before force-deleting it. And **`ArchiveService` builds its scratch path through the disk** rather than with `storage_path()`, which `Storage::fake()` cannot intercept — so the test suite had been writing real archives into the developer's own `storage/` and, because `deleteFileAfterSend()` never fires when no response is really sent, leaving them there.
+
 ## Deleting is reversible
 
 `delete()` walks a folder's subtree and soft-deletes it, deepest first, writing **one audit row per subject**.
@@ -259,6 +291,19 @@ Each row carries `access` — `owner`, `shared`, `public` or `administrative` �
 Gated on **`files.manage`** — the same permission `AccessResolver` resolves the reach across everyone else's storage by, so the screen and the rule cannot be granted apart. `files-browse.read` was a second name for one grant and has been retired, along with `files-shared.read` and the never-gating `files.write`.
 
 Its account picker is still scoped to accounts with at least one item the viewer may see, which for an administrator is everyone holding storage.
+
+**The screen is one tree, rooted at the accounts.** `/accounts` — `?owner=all`, and where the screen opens with no query string — lists the people as folders; opening one walks that account's real storage with the same grid, table, filters and pagination every other file screen uses, and the breadcrumb carries an **Accounts** crumb above the owner's so the way back out sits in the same place at every depth.
+
+Picking an account answers "what is in this person's storage", which is the right question once you know whose filing you are looking at, and no answer at all to the step before it — so the screen used to open on a prompt to use the control above it. The first attempt at that step was a flat list of every file in the institute, and it was the wrong shape twice over: it placed nothing in a tree, so a row said a file existed and never where it sat or what sat beside it, and it was a second kind of listing on a screen whose whole vocabulary is folders, files and a breadcrumb. An account **is** a container of exactly that sort.
+
+Four things about it:
+
+- **It is a view, not a grant.** The cards' counts and the rows inside an account are both `scopeVisible()`, and the route's `files.manage` gate has not moved. Nothing reaches anything it could not reach before.
+- **A count is a disclosure about a container**, so a card states what *this viewer* may open rather than what the account holds — the same reasoning that makes `files.delete-preview` resolve every subject it counts. Each account's own root folder is excluded: everybody has one, nobody sees it, and counting it would report a folder against flat storage.
+- **The viewer's own storage stays out**, exactly as the picker has always had it: this screen is the read across *other* people's filing, and My Files is where their own lives. An account in the list but not in the picker would read as a bug in the picker.
+- **`all` is a sentinel in the same parameter**, not a second one, because "whose storage am I looking at" has one answer and `?owner=all&owner=x` is a question with two. It cannot collide: a `public_id` is 26 characters. With no other storage in reach the screen says so, which is not the same state as a root with nobody on it.
+
+At the root the search narrows the **people**, because at that level the people are the list; inside an account it narrows that account's files, unchanged. There is no page size and no grid/table toggle at the root — controls that answer nothing over a dozen accounts.
 
 ### The trash is navigable
 

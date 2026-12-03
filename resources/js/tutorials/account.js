@@ -3,8 +3,8 @@
  */
 export default {
     key: 'account',
-    label: 'Your account and theme',
-    hint: 'Details, password, dark mode, closing it',
+    label: 'Your account, face and theme',
+    hint: 'Details, avatar, password, closing it',
     module: 'Getting started',
     icon: 'fa-solid fa-circle-user',
     paths: ['/profile'],
@@ -16,18 +16,35 @@ export default {
                 {
                     popover: {
                         title: 'Your account',
-                        description: 'Your details, your password, and the theme.',
+                        description: 'Your details, your face, your password, and the theme.',
                     },
                 },
                 {
                     element: '[data-tour="account-tabs"]',
                     popover: {
                         title: 'Three tabs',
-                        description: 'Profile, password, and closing the account. You sign in with your employee ID — an email address is only needed so you can reset your own password.',
+                        description: 'Profile, password, and closing the account. Your employee ID and the office you sit in are set by an administrator, so they are shown here rather than edited.',
                     },
                     fallback: {
                         title: 'Your account page',
                         description: 'Profile, password and account closure are on separate tabs here.',
+                    },
+                },
+                {
+                    element: '[data-tour="account-avatar"]',
+                    popover: {
+                        title: 'Your face in the trail',
+                        description: 'Every account already has a distinct one, generated from your name — nothing to set up. Pick a different generated avatar or upload a photo, and it appears wherever you do: the audit trails, a notification, a list of staff. A photo and a generated avatar are exclusive, so choosing one clears the other.',
+                    },
+                    fallback: {
+                        title: 'Your face in the trail',
+                        description: 'The avatar control is on the Profile tab. Every account has a generated face already, so there is nothing you must set.',
+                    },
+                },
+                {
+                    popover: {
+                        title: 'Signing in, and the email box',
+                        description: 'You sign in with your employee ID or, if you have given one, your email address — one box takes either. The address is optional and exists so you can reset your own password; without it, a reset needs an administrator.',
                     },
                 },
                 {
@@ -44,7 +61,7 @@ export default {
                 {
                     popover: {
                         title: 'If you ever close it',
-                        description: 'Anything you still own has to be handed to a colleague first — otherwise your files would belong to an account nobody can sign into, and nobody could open them. Documents you uploaded stay in the office register either way, with their history intact.',
+                        description: 'Anything you still own has to be handed to a colleague first — otherwise your files would belong to an account nobody can sign into. Documents you uploaded stay in the office register either way, under your name and with their history intact: an audit trail is a record of what happened, so it does not change hands.',
                     },
                 },
             ],

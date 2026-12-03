@@ -103,6 +103,41 @@ Only a folder directly under a storage root is touched. One somebody named that 
 
 The orphan sweep is narrow on purpose: only files under a `Tracked Documents%` folder, with `source` of `upload` or `import`, that no `documents` row points at. **A private file with no shares is not an orphan, it is a private file.** The folder condition now also dates the sweep: nothing creates such a folder any longer — the register's form asks where to save and defaults to the uploader's root — so this collects the wreckage of the pre-versioning replacement, which all landed there. Dropping the condition would start collecting ordinary files somebody uploaded and never tracked.
 
+## Dependencies are checked before the delete, not after
+
+A record still in use is refused, and the refusal names what is using it with a count — "Research Division cannot be deleted because it is still used by: 3 sections and 2 staff accounts." Three things carry it.
+
+**One inspector, declarations on the models.** `App\Support\Deletion\DependencyInspector` is the rule; each model's `dependents()` is the facts. The inspector decides what a declaration *means* — in particular that a soft-deleted child is **counted**, which a per-module `exists()` call could not see: `Division::sections()`, `Division::users()` and `Section::users()` all apply the soft-delete scope, so a division holding nothing but closed accounts read as empty.
+
+**A trashed-only child is stated, not enforced.** There is no trash screen for a division or a section, so a parent refused because of a row nobody can see and nobody can restore would be a parent nobody can ever delete. It is counted, marked "(deleted)" in the breakdown, and the delete goes through — the cascade that would guard against fires on a force delete, which nothing in this application does.
+
+**History is not a dependency.** `document_logs`, `activity_logs`, `document_downloads` and `access_requests` all point at these records and none is declared, because every one is `nullOnDelete` beside a name snapshot. An audit row outliving its division is the schema working. Do not add them.
+
+### Blocking and advisory are different answers
+
+| Record | Blocks | States a consequence |
+| --- | --- | --- |
+| Division | sections, staff | shares to it (they cascade) |
+| Section | staff | shares to it |
+| Role | accounts holding it | shares granted to it |
+| Document type | — | documents filed under it, its code series |
+| Type group | — | its types (they fall to Other) |
+| Account | — | folders, files, tracked documents |
+
+A document type in use **stays deletable**, and that is load-bearing rather than an omission: it soft-deletes, every document keeps its `type` snapshot and goes on opening, and what the delete does is take the option off the upload form — which is what retiring a type means. Refusing would leave an office stuck with the first type anybody mistyped the moment one document was filed through it. `DependencyCheckTest` asserts that as a *property* over the declaration, so a later "let us be consistent" change cannot reverse it quietly.
+
+Role shares are advisory for a different reason: `item_shares.role_id` cascades and nothing said so, but no screen lists shares by role, so a refusal would send somebody hunting through everyone's storage for rows they cannot see.
+
+### Two halves, and both are gated
+
+`GET /{module}/{id}/dependencies` is what the dialog asks when it opens — the `files.delete-preview` shape, because a refusal arriving *after* the decision is the wrong moment and because the two flash keys are plain strings that cannot carry a breakdown. Each route sits inside its module's own `permission:{module}.delete` group: the breakdown names sections, people and documents, so a count of what is inside a record is a disclosure about that record.
+
+Every `destroy()` then asks the same inspector and refuses on its own authority, because a disabled button is a rule only the page keeps. `ConfirmDependencyModal` is the one dialog, used by divisions, sections, roles, both document-type screens and the close-account flow; a failed check leaves Confirm **enabled** and says the server will refuse if the record is still in use, since enforcing from the browser would make a network blip look like a policy.
+
+> **Fixed here.** `holdings()` counted live rows while `transfer()` moved trashed ones too, so an account whose every file sat in its own trash reported nothing: the dialog offered no choice, the account was closed, and those rows ended up owned by somebody who can never sign in to restore them.
+
+> **Fixed here.** `ItemShare::granteeLabel()` said "Deleted account" for a closed one — wrong twice, since nothing was deleted and the account still owns what it owned. `User::displayName()` is the one place "(closed account)" is written now, with `PersonName`'s `closed` prop as its Vue half. Audit rows are deliberately **not** marked: `actor_name` is a fact about *then*, and "(closed account)" is a fact about *now*.
+
 ## Key files
 
 | File | Role |
@@ -112,4 +147,8 @@ The orphan sweep is narrow on purpose: only files under a `Tracked Documents%` f
 | `app/Http/Controllers/ProfileController.php` | The closure guard |
 | `routes/console.php` | The weekly schedule |
 | `database/migrations/*_add_soft_deletes_for_integrity.php` | |
+| `app/Support/Deletion/` | The inspector, the declarations' contract, the subject registry |
+| `app/Http/Controllers/DependencyController.php` | The six `/dependencies` endpoints |
+| `resources/js/components/ConfirmDependencyModal.js` | The one delete dialog |
 | `tests/Feature/DataIntegrityTest.php` | |
+| `tests/Feature/DependencyCheckTest.php` | Blocking vs advisory, the gate, registry completeness |

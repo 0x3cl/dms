@@ -99,6 +99,27 @@ class Document extends Model
     }
 
     /**
+     * The uploader for *display*, a closed account included.
+     *
+     * A second relation rather than `withTrashed()` on `user()`, because
+     * that one is not only a label: `AccessRequestController` notifies
+     * through it and `files:import-documents` falls back on it to decide an
+     * owner. Widening it would notify an account nobody can sign in to and
+     * hand an import to one. This relation is read by listings and by
+     * nothing that decides anything.
+     *
+     * `deleted_at` is selected because it is what `trashed()` reads, and
+     * the listing ships that as a `closed` boolean rather than the
+     * timestamp — when an account was closed is not the page's business.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function uploader(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id')->withTrashed();
+    }
+
+    /**
      * @return BelongsTo<DocumentType, $this>
      */
     /**

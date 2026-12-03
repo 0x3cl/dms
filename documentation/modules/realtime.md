@@ -20,11 +20,17 @@ Notifications and both audit trails update without a reload, over **Laravel Reve
 
 ## The header says whether it is connected
 
-The **DocTrack** wordmark in `AppNavbar` is the lamp: green while the websocket is connected, red while it is not, and plain white on a deployment that has no `VITE_REVERB_APP_KEY` at all.
+The **DocTrack** wordmark in `AppNavbar` is the lamp: green while the websocket is connected, amber while it is being opened, red once an attempt has failed, and plain white on a deployment that has no `VITE_REVERB_APP_KEY` at all.
 
-Three states rather than two, and the third is the point. Realtime is optional by design — every page works from the Inertia props it already carries — so painting "not configured" red would call a deliberate choice a fault, on every page, forever. A dot sits beside the name because colour alone is not a signal everybody can read, and the tooltip and `aria-label` carry the sentence.
+Four states rather than two, and two of them are the point.
 
-`echo.js` exports `connection` for it: a ref holding `off`, `live` or `down`, seeded from Pusher's connection object and kept current by its `state_change` event. It is deliberately **not** `realtime()`, which answers "was an Echo built" — a question about configuration. The two part company exactly where it matters: a key compiled into the bundle with no `reverb:start` listening behind it is the ordinary failure, and a header that read the key would report the deployment's own configuration back as if it were a connection. Every access is wrapped, because this is decoration and a broadcaster that changes shape must not take the site header down with it.
+**White** is "not configured". Realtime is optional by design — every page works from the Inertia props it already carries — so painting that red would call a deliberate choice a fault, on every page, forever.
+
+**Amber** is "nobody has failed yet". The socket cannot begin opening until this module executes, which is after the bundle parses and the first page component resolves, and the handshake takes a moment after that — so every full page load has a window in which no attempt has been made. That window was painted red, which meant the lamp reported a fault on every refresh and on every hard reload, and a lamp that cries wolf on each load is one nobody reads when the daemon really is down. Amber covers a reconnection for the same reason: a dropped socket being retried is not yet a failed one.
+
+A dot sits beside the name because colour alone is not a signal everybody can read, and the tooltip and `aria-label` carry the sentence.
+
+`echo.js` exports `connection` for it: a ref holding `off`, `connecting`, `live` or `down`, seeded from Pusher's connection object and kept current by its `state_change` event. `LAMP_STATES` is the map, and the split is Pusher's own: `initialized` and `connecting` are amber, `connected` is green, and `unavailable`, `failed` and `disconnected` — the states that mean an attempt *ended* — are red, as is any state the map does not name. It is deliberately **not** `realtime()`, which answers "was an Echo built" — a question about configuration. The two part company exactly where it matters: a key compiled into the bundle with no `reverb:start` listening behind it is the ordinary failure, and a header that read the key would report the deployment's own configuration back as if it were a connection. Every access is wrapped, because this is decoration and a broadcaster that changes shape must not take the site header down with it.
 
 ## A trail broadcasts a signal, not the row
 

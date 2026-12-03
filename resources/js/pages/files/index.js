@@ -120,11 +120,22 @@ export default defineComponent({
          * the subject of all three (it resolves the ability on the subject
          * *and* the destination), so nothing underneath had to change.
          */
+        /**
+         * The tracking code a delete would take off the register with it.
+         *
+         * Deleting a file withdraws the document filed on it, so the dialog
+         * has to say so — but only for a *deliberate* filing. Every uploaded
+         * file carries an automatic jacket, so naming one on every row would
+         * put a sentence about the register on every delete in the app, which
+         * is how a warning stops being read.
+         */
+        const registerCode = (file) => (file?.tracked?.filed === 'deliberate' ? file.tracked.code : null);
+
         const selectedRows = computed(() => [
             ...props.folders.filter((folder) => selected.value.includes(folder.public_id))
                 .map((folder) => ({ kind: 'folder', public_id: folder.public_id, name: folder.name })),
             ...props.files.data.filter((file) => selected.value.includes(file.public_id))
-                .map((file) => ({ kind: 'file', public_id: file.public_id, name: file.name })),
+                .map((file) => ({ kind: 'file', public_id: file.public_id, name: file.name, code: registerCode(file) })),
         ]);
 
         // ------------------------------------------------------------ preview
@@ -256,8 +267,20 @@ export default defineComponent({
         });
         const uploading = ref(false);
 
-        /** A tracking code names one document, so tracking takes one file. */
-        const canTrack = computed(() => uploads.files.length === 1);
+        /**
+         * A tracking code names one document, so tracking takes one file.
+         *
+         * **It is not opt-in.** Every file that arrives here is filed either
+         * way — `FileActionController::upload()` registers anything the person
+         * did not describe itself — so the checkbox never decided *whether* a
+         * document was tracked, only whether the title, type and
+         * classification were the uploader's or the server's guess. Read as
+         * "track this document" it said the opposite of what it did, and the
+         * answer people wanted was always yes. So the fields are simply asked
+         * for whenever a single file is chosen, and `track` follows the
+         * selection rather than a click.
+         */
+        const canTrack = computed(() => uploads.files.length === 1 && props.canTrackDocuments);
         const trackedVisibility = computed(
             () => (props.documentVisibilities ?? []).find((level) => level.value === uploads.visibility) ?? null,
         );
@@ -271,7 +294,7 @@ export default defineComponent({
                 uploads.title = uploads.files[0].name.replace(/\.[^.]+$/, '');
             }
 
-            if (!canTrack.value) uploads.track = false;
+            uploads.track = canTrack.value;
         };
 
         const openUploadDialog = () => {
@@ -506,7 +529,7 @@ export default defineComponent({
         const versioning = ref(null);
 
         const act = ({ item, kind, action }) => {
-            const row = { kind, public_id: item.public_id, name: item.name };
+            const row = { kind, public_id: item.public_id, name: item.name, code: kind === 'file' ? registerCode(item) : null };
 
             if (action === 'preview') { openPreview(item); return; }
             if (action === 'replace') { replacing.value = item; return; }
@@ -560,7 +583,7 @@ export default defineComponent({
             form.remove();
         };
 
-        return { act, activeFilters, applyFilters, canTrack, changingPrivacy, chooseFiles, clearSelection, closePreview, confirmDelete, confirmRelocate, creatingFolder, deleteError, deleteProcessing, deleting, downloadSelection, filtering, filters, folderHref, load, navigatePreview, newFolder, onOpen, openFolderDialog, openPreview, openUploadDialog, page, prefetchPreview, previewable, previewFile, previewIndex, previewLoading, previewVersionsHref, privacyForm, relocateError, relocateProcessing, relocating, renameForm, renaming, replacing, search, selected, selectedRows, setView, sharing, sortBy, stampingCount, startDelete, startRelocate, submitFolder, submitPrivacy, submitRename, submitUpload, trackedVisibility, uploading, uploads, versioning };
+        return { act, activeFilters, applyFilters, canTrack, changingPrivacy, chooseFiles, clearSelection, closePreview, confirmDelete, confirmRelocate, creatingFolder, deleteError, deleteProcessing, deleting, downloadSelection, filtering, filters, folderHref, load, navigatePreview, newFolder, onOpen, openFolderDialog, openPreview, openUploadDialog, page, prefetchPreview, previewable, previewFile, previewIndex, previewLoading, previewVersionsHref, privacyForm, relocateError, relocateProcessing, relocating, renameForm, renaming, replacing, search, selected, selectedRows, setView, sharing, sortBy, stampingCount, startDelete, startRelocate, submitFolder, submitPrivacy, submitRename, submitUpload, trackedVisibility, trackingTypeOptions, uploading, uploads, versioning };
     },
     template: `
     <Head title="My Files" />
@@ -736,42 +759,48 @@ export default defineComponent({
             message="Files are stored privately. Nothing is readable by anyone else until you share it."
             confirm-label="Upload"
             icon="fa-solid fa-cloud-arrow-up"
+            wider
             @close="uploading = false"
             @confirm="submitUpload">
             <div class="text-left">
                 <label class="block">
                     <span class="required-label text-sm font-semibold text-slate-700">Choose files</span>
-                    <input type="file" :multiple="!uploads.track" :accept="limits ? limits.accept : undefined" class="field file:mr-4 file:rounded-lg file:border-0 file:bg-sky-100 file:px-4 file:py-2 file:text-sm file:font-bold file:text-[#07559e]" @input="chooseFiles" />
+                    <input type="file" multiple :accept="limits ? limits.accept : undefined" class="field file:mr-4 file:rounded-lg file:border-0 file:bg-sky-100 file:px-4 file:py-2 file:text-sm file:font-bold file:text-[#07559e]" @input="chooseFiles" />
                     <p v-if="uploads.errors.files" class="error">{{ uploads.errors.files }}</p>
                     <p v-if="uploads.errors['files.0']" class="error">{{ uploads.errors['files.0'] }}</p>
                     <UploadLimitsHint :limits="limits" />
                 </label>
 
                 <!--
-                    Track this as a document.
+                    The tracking jacket, which is not a choice.
 
-                    Off by default: most of what goes into personal storage is
-                    not an office document, and issuing a tracking code for a
-                    scratch file would fill the register with noise. Shown
-                    disabled rather than hidden when more than one file is
-                    chosen, so the limit is something you can read instead of a
-                    control that mysteriously is not there.
+                    Every file uploaded here is filed as a tracked document —
+                    the server does it for anything the uploader did not
+                    describe — so there is nothing to opt into. What this
+                    section buys is that the title, the type and the
+                    classification are the uploader's rather than inferred
+                    from a filename, which is why it is asked for whenever a
+                    single file is chosen and is required once it is.
+
+                    A batch is the one case it cannot be asked for: a tracking
+                    code names one document, so several files mean several
+                    documents and the server issues each its own code.
                 -->
                 <div v-if="canTrackDocuments" class="mt-5 rounded-xl border border-slate-200 p-4">
-                    <label class="flex items-start gap-3">
-                        <input type="checkbox" class="mt-1 h-4 w-4 rounded border-slate-300 accent-[#07559e] disabled:opacity-40" :disabled="!canTrack" v-model="uploads.track" />
+                    <div class="flex items-start gap-3">
+                        <i class="fa-solid fa-qrcode mt-1 text-[#07559e]" aria-hidden="true"></i>
                         <span class="min-w-0">
-                            <span class="block text-sm font-bold text-slate-800">Track this document</span>
+                            <span class="block text-sm font-bold text-slate-800">This is filed as a tracked document</span>
                             <span class="block text-xs text-slate-500">
-                                <template v-if="canTrack">Issues a tracking code and a QR Tracker, and opens an audit trail — exactly as uploading through Documents does. The file stays in this folder.</template>
-                                <template v-else-if="uploads.files.length === 0">Choose a file first.</template>
-                                <template v-else>A tracking code names one document, so choose a single file. Several that belong together can go up as a zip.</template>
+                                <template v-if="canTrack">It is issued a tracking code and a QR Tracker, and an audit trail is opened — exactly as uploading through Documents does. The file stays in this folder.</template>
+                                <template v-else-if="uploads.files.length === 0">Choose a file to describe it. Tracking is not optional.</template>
+                                <template v-else>A tracking code names one document, so each of these {{ uploads.files.length }} files is issued its own code, with its title taken from its filename. To set the title, type and classification yourself, upload one at a time — or send several that belong together up as a zip.</template>
                             </span>
                         </span>
-                    </label>
+                    </div>
                     <p v-if="uploads.errors.track" class="error">{{ uploads.errors.track }}</p>
 
-                    <div v-if="uploads.track" class="mt-4 grid gap-4 border-t border-slate-200 pt-4">
+                    <div v-if="uploads.track" class="mt-4 grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2">
                         <label class="block">
                             <span class="required-label text-sm font-semibold text-slate-700">Document title</span>
                             <input v-model="uploads.title" class="field" :class="{ 'border-rose-500': uploads.errors.title }" />
@@ -790,9 +819,9 @@ export default defineComponent({
                             <p class="mt-1 text-xs text-slate-500">The type decides the prefix of the tracking code.</p>
                         </div>
 
-                        <fieldset>
+                        <fieldset class="sm:col-span-2">
                             <legend class="required-label text-sm font-semibold text-slate-700">Who can open this document?</legend>
-                            <div class="mt-2 grid gap-2">
+                            <div class="mt-2 grid gap-2 sm:grid-cols-3">
                                 <label v-for="level in documentVisibilities" :key="level.value" class="flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition" :class="uploads.visibility === level.value ? 'border-[#00aeef] bg-sky-50' : 'border-slate-200 hover:border-slate-300'">
                                     <input type="radio" class="mt-1 h-4 w-4 accent-[#07559e]" :value="level.value" v-model="uploads.visibility" />
                                     <span class="min-w-0">
@@ -807,7 +836,7 @@ export default defineComponent({
                             <p v-if="uploads.errors.visibility" class="error">{{ uploads.errors.visibility }}</p>
                         </fieldset>
 
-                        <div v-if="trackedVisibility && trackedVisibility.taggable">
+                        <div v-if="trackedVisibility && trackedVisibility.taggable" class="sm:col-span-2">
                             <span class="text-sm font-semibold text-slate-700" :class="{ 'required-label': !trackedVisibility.linkable }">
                                 Tag the people who may open it
                                 <span v-if="trackedVisibility.linkable" class="font-normal text-slate-500">(optional)</span>

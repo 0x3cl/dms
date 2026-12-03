@@ -145,14 +145,22 @@ class FileActionController extends Controller
     }
 
     /**
-     * Upload into a folder, optionally giving the file a tracking jacket.
+     * Upload into a folder, giving the file a tracking jacket.
      *
-     * **Tracking is opt-in and takes exactly one file.** A tracking code names
-     * one document — `documents.file_id` is singular and the QR Tracker is
-     * named after one code — so three files would mean either three sets of
+     * **Tracking is not optional, and `track` no longer says whether it
+     * happens.** Every file uploaded here is filed: the loop below registers
+     * anything the request did not describe, with the type inferred and the
+     * title taken from the filename. What `track` says is that *this* request
+     * carries the title, type and classification the uploader chose, which is
+     * why it brings the validation rules for them with it.
+     *
+     * **It takes exactly one file.** A tracking code names one document —
+     * `documents.file_id` is singular and the QR Tracker is named after one
+     * code — so three described files would mean either three sets of
      * metadata in a dialog that cannot hold them, or one code over a set the
-     * schema cannot express. A batch that genuinely is one document is a zip,
-     * which `ArchiveService` already handles.
+     * schema cannot express. A batch is filed automatically instead, one code
+     * each; a batch that genuinely is one document is a zip, which
+     * `ArchiveService` already handles.
      *
      * **The file stays in the folder the person is looking at.** They chose it
      * by navigating there; filing it somewhere else — as the document register
@@ -628,10 +636,12 @@ class FileActionController extends Controller
     public function confirmCode(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            // Only the irreversible act is confirmed by code, so this is the
-            // only purpose there is. Kept as a validated parameter rather than
-            // assumed, because the purpose is what binds a code to its act.
-            'purpose' => ['required', Rule::in([DeletionConfirmation::PURPOSE_PURGE])],
+            // Validated against the list rather than assumed, because the
+            // purpose is what binds a code to its act: one minted for a
+            // withdrawal must not satisfy a purge. A purpose nothing will
+            // check is a credential handed out for nothing, so the list is
+            // exactly the acts that assert one.
+            'purpose' => ['required', Rule::in(DeletionConfirmation::PURPOSES)],
         ]);
 
         return response()->json([
@@ -806,7 +816,13 @@ class FileActionController extends Controller
     public function visibility(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'kind' => ['required', Rule::in(['file', 'folder'])],
+            // A file and nothing else. A folder's level is decided where the
+            // folder is created and inherited downward, most restrictive
+            // wins, so reclassifying one silently reclassifies everything
+            // already inside it — other people's copies included. The kebab
+            // offers this on files only, and this is the half that enforces
+            // it: a control a page merely hides is a rule only the page keeps.
+            'kind' => ['required', Rule::in(['file'])],
             'public_id' => ['required', 'string', 'size:26'],
             'visibility' => ['required', Rule::enum(FileVisibility::class)],
         ]);

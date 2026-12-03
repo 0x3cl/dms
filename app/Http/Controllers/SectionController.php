@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Division;
 use App\Models\Section;
+use App\Support\Deletion\DependencyInspector;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,8 @@ use Inertia\Response;
 
 class SectionController extends Controller
 {
+    public function __construct(private readonly DependencyInspector $dependencies) {}
+
     public function index(Request $request): Response
     {
         $entries = $this->entries($request);
@@ -78,8 +81,11 @@ class SectionController extends Controller
 
     public function destroy(Section $section): RedirectResponse
     {
-        if ($section->users()->exists()) {
-            return back()->with('error', 'That section still has staff assigned to it. Reassign them first.');
+        // Asked here as well as in the dialog: see DivisionController.
+        $report = $this->dependencies->inspect($section);
+
+        if ($report->blocked()) {
+            return back()->with('error', $report->summary());
         }
 
         $section->delete();

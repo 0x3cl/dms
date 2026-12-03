@@ -37,7 +37,8 @@ export default defineComponent({
 
         /*
          * The wordmark doubles as the realtime lamp: green while the
-         * websocket is connected, red while it is not.
+         * websocket is connected, amber while it is being opened, red once
+         * an attempt has failed.
          *
          * It reads the *connection*, never the configured key — a page that
          * said "live" because a key was compiled into the bundle would be
@@ -45,21 +46,40 @@ export default defineComponent({
          * ordinary failure is precisely a key with no `reverb:start`
          * listening behind it.
          *
+         * Amber is not decoration. The socket cannot begin opening until the
+         * page's modules have run, so every full page load has a window in
+         * which nothing has been tried yet; painting that red reported a
+         * fault on every refresh, which is how a lamp stops being read at
+         * all. `echo.js` owns the distinction — see the four states there.
+         *
          * A deployment with no key at all is left white. Realtime is
          * optional by design — every page works from its Inertia props
          * without it — so painting that red would be calling a deliberate
          * choice a fault, on every page, forever.
          */
         const live = computed(() => connection.value === 'live');
+        const connecting = computed(() => connection.value === 'connecting');
         const realtimeOff = computed(() => connection.value === 'off');
+
+        const textClass = computed(() => {
+            if (realtimeOff.value) return 'text-white';
+            if (live.value) return 'text-emerald-300';
+            return connecting.value ? 'text-amber-200' : 'text-rose-300';
+        });
+
+        const dotClass = computed(() => {
+            if (live.value) return 'bg-emerald-400';
+            return connecting.value ? 'bg-amber-300' : 'bg-rose-400';
+        });
 
         const connectionLabel = computed(() => ({
             live: 'Live updates are connected.',
+            connecting: 'Connecting to live updates…',
             down: 'Live updates are not connected — pages still work, they just do not refresh on their own.',
             off: 'Live updates are not configured on this deployment.',
         })[connection.value]);
 
-        return { connectionLabel, isAuthenticated, live, navbarEl, org: organization, realtimeOff };
+        return { connectionLabel, dotClass, isAuthenticated, navbarEl, org: organization, realtimeOff, textClass };
     },
     template: `
     <header ref="navbarEl" class="border-t-7 border-slate-800 bg-linear-to-r from-[#0d5ba6] via-[#07559e] to-[#043d78] py-4 text-white print:hidden" :class="isAuthenticated ? 'sticky top-0 z-30' : 'relative z-20 shadow-lg'">
@@ -82,13 +102,13 @@ export default defineComponent({
                     screen reader with a bare name whose meaning is in a CSS
                     class.
                 -->
-                <p class="mt-1 flex items-center justify-center gap-2 text-lg font-semibold tracking-tight sm:text-xl md:justify-end"
+                <p data-tour="realtime-lamp" class="mt-1 flex items-center justify-center gap-2 text-lg font-semibold tracking-tight sm:text-xl md:justify-end"
                     :title="connectionLabel"
-                    :class="realtimeOff ? 'text-white' : (live ? 'text-emerald-300' : 'text-rose-300')">
+                    :class="textClass">
                     <span>{{ org.title }}</span>
                     <span v-if="!realtimeOff"
-                        class="inline-block h-2 w-2 shrink-0 rounded-full"
-                        :class="live ? 'bg-emerald-400' : 'bg-rose-400'"
+                        class="inline-block h-2 w-2 shrink-0 rounded-full transition-colors duration-300"
+                        :class="dotClass"
                         role="img"
                         :aria-label="connectionLabel"></span>
                 </p>

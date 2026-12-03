@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Deletion\DeclaresDependents;
+use App\Support\Deletion\Dependent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -32,7 +34,7 @@ use Illuminate\Support\Collection;
  * it is a soft delete, so an existing document keeps both its type snapshot
  * (`documents.type`) and its link (`document_type_id`).
  */
-class DocumentType extends Model
+class DocumentType extends Model implements DeclaresDependents
 {
     use HasFactory, SoftDeletes;
 
@@ -178,5 +180,43 @@ class DocumentType extends Model
     public function documentCount(): int
     {
         return $this->documents()->withTrashed()->count();
+    }
+
+    /**
+     * What uses this type — all of it advisory, none of it blocking.
+     *
+     * A type in use stays deletable on purpose. It soft-deletes, every
+     * document already filed under it keeps its `type` name snapshot and
+     * goes on opening, and the type can be restored. What a delete actually
+     * does is take the option off the upload form, which is exactly what
+     * retiring a type means. Refusing instead would leave an office stuck
+     * with the first type anybody mistyped, forever, the moment one
+     * document was filed through it.
+     *
+     * So these entries state the consequence and leave Confirm enabled.
+     */
+    public function dependents(): array
+    {
+        return [
+            new Dependent(
+                'Documents filed under this type',
+                fn () => $this->documents(),
+                blocking: false,
+                consequence: 'These keep this type and stay in the register under it. Only the upload form loses the option.',
+                nameColumn: 'title',
+            ),
+            new Dependent(
+                'Tracking-code series',
+                fn () => DocumentSeries::query()->where('document_type_id', $this->getKey()),
+                blocking: false,
+                consequence: 'The series is kept, so a code this type has already issued can never be issued twice.',
+                nameColumn: 'key',
+            ),
+        ];
+    }
+
+    public function dependencyNoun(): string
+    {
+        return 'document type';
     }
 }

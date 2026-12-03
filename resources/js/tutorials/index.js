@@ -8,8 +8,12 @@ import { beginMascotStepChange, hideMascot, showMascot } from './mascot';
 import systemTour from './system';
 import documentsTour from './documents';
 import trackingTour from './tracking';
+import accessRequestsTour from './access-requests';
 import filesTour from './files';
 import sharingTour from './sharing';
+import reportsTour from './reports';
+import directoryTour from './directory';
+import settingsTour from './settings';
 import rolesTour from './roles';
 import accountTour from './account';
 
@@ -58,8 +62,12 @@ export const tutorials = [
     systemTour,
     documentsTour,
     trackingTour,
+    accessRequestsTour,
     filesTour,
     sharingTour,
+    reportsTour,
+    directoryTour,
+    settingsTour,
     rolesTour,
     accountTour,
 ].flat();

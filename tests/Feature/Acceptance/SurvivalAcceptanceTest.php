@@ -120,6 +120,70 @@ class SurvivalAcceptanceTest extends TestCase
     // -------------------------------------------- item 13: every lookup
 
     /** Item 13: the type it was filed as. */
+    /**
+     * The office's own requirement, read back: a record still in use is
+     * refused, and the refusal says where it is used.
+     *
+     * One claim over three modules, because "apply this consistently" is
+     * the part of the ask that a per-module implementation quietly fails.
+     * Each refusal has to name the thing and count it — "still in use" on
+     * its own leaves the reader with the same question they started with.
+     */
+    public function test_a_record_still_in_use_is_refused_and_the_refusal_says_by_what(): void
+    {
+        [, $uploader, , $section] = $this->scene();
+
+        $division = $section->division;
+
+        $role = Role::findOrCreate('Records Officer', 'web');
+        User::factory()->create()->assignRole($role);
+
+        $cases = [
+            ["/divisions/{$division->id}", $division->name, 'sections'],
+            ["/sections/{$section->id}", $section->name, 'staff accounts'],
+            ["/roles/{$role->id}", $role->name, 'accounts holding this role'],
+        ];
+
+        foreach ($cases as [$url, $name, $expected]) {
+            $this->actingAs($uploader)->delete($url)->assertSessionHas('error');
+
+            $error = session('error');
+
+            $this->assertStringContainsString($name, $error, "The refusal for {$url} did not name the record.");
+            $this->assertStringContainsString($expected, $error, "The refusal for {$url} did not say what still uses it.");
+            $this->assertMatchesRegularExpression('/\d/', $error, "The refusal for {$url} gave no count.");
+        }
+    }
+
+    /**
+     * Closing an account is not a delete of anything it filed.
+     *
+     * The soft-delete sibling of the force-delete test further down: the
+     * account stops signing in, and the register, the bytes and the trail
+     * all stand — under the uploader's own name, which is a snapshot and
+     * does not change.
+     */
+    public function test_closing_an_account_never_takes_a_document_with_it(): void
+    {
+        [$document, $uploader, $tagged] = $this->scene();
+
+        $admin = User::factory()->superadmin()->create();
+
+        $this->actingAs($admin)
+            ->delete("/users/{$uploader->id}", ['keep_files' => true])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSoftDeleted($uploader);
+
+        $fresh = Document::query()->whereKey($document->id)->first();
+
+        $this->assertNotNull($fresh, 'Closing the uploader removed their document.');
+        $this->assertSame($uploader->id, $fresh->user_id, 'The document stopped knowing who owns it.');
+        $this->assertSame($document->uploader_name, $fresh->uploader_name, 'The uploader snapshot was rewritten.');
+
+        $this->assertStillWholeFor($fresh, $tagged, 'uploader was closed');
+    }
+
     public function test_deleting_the_document_type_affects_nothing(): void
     {
         [$document, $uploader] = $this->scene();
@@ -409,7 +473,7 @@ class SurvivalAcceptanceTest extends TestCase
 
         // The live owner may edit and withdraw it.
         $this->actingAs($successor)->get("/documents/{$document->id}/edit")->assertOk();
-        $this->actingAs($successor)->delete("/documents/{$document->id}")->assertRedirect('/documents');
+        $this->actingAs($successor)->delete("/documents/{$document->id}", $this->withdrawal())->assertRedirect('/documents');
 
         $this->assertSoftDeleted($document);
 

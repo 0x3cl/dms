@@ -23,6 +23,7 @@ use App\Services\Access\AccessResolver;
 use App\Services\Documents\DocumentRegistrar;
 use App\Services\Documents\DocumentStampService;
 use App\Services\Documents\QrLabelService;
+use App\Services\Files\DeletionConfirmation;
 use App\Services\Files\FileEventRecorder;
 use App\Services\Files\FileManager;
 use App\Services\Files\FilePreview;
@@ -63,6 +64,7 @@ class DocumentController extends Controller
         private readonly DocumentRegistrar $registrar,
         private readonly FileManager $fileManager,
         private readonly FileVersionService $versions,
+        private readonly DeletionConfirmation $confirmation,
     ) {}
 
     /**
@@ -182,11 +184,11 @@ class DocumentController extends Controller
          * `uploader_name` snapshot, so a document filed by an account that has
          * since been closed keeps saying who filed it.
          */
-        $uploader = 'user:id,name,profile_image,avatar_seed';
+        $uploader = 'uploader:id,name,profile_image,avatar_seed,deleted_at';
 
         $query = match ($tab) {
             'all' => Document::query()
-                ->with([$uploader.',division_id,section_id', 'user.division:id,name', 'user.section:id,name'])
+                ->with([$uploader.',division_id,section_id', 'uploader.division:id,name', 'uploader.section:id,name'])
                 /*
                  * "This one was shared with me", for the All tab.
                  *
@@ -584,7 +586,7 @@ class DocumentController extends Controller
             return to_route('tracking.public', ['code' => $code]);
         }
 
-        $document = Document::with(['user:id,name', 'recipients:id,name'])
+        $document = Document::with(['uploader:id,name,deleted_at', 'recipients:id,name'])
             ->where('code', $code)
             ->firstOrFail();
 
@@ -702,7 +704,7 @@ class DocumentController extends Controller
             ]);
         }
 
-        $document = Document::with(['user:id,name', 'recipients:id,name'])
+        $document = Document::with(['uploader:id,name,deleted_at', 'recipients:id,name'])
             ->where('code', $code)
             ->first();
 
@@ -890,16 +892,34 @@ class DocumentController extends Controller
             'file' => $this->policy->singleRules(required: false),
             'note' => ['nullable', 'string', 'max:255'],
             /*
-             * Who may open a restricted document, editable here.
+             * The level, editable here.
              *
-             * The *level* is still set at upload and is not in this form: a
-             * document reclassified under readers who already hold it is a
-             * different question, and one with an answer on the share panel
-             * (the link) rather than here. Who is tagged is the part the
-             * office actually corrects — a name left off, somebody who has
-             * moved on, a document filed before anybody knew who it was for,
-             * which the upload form invites explicitly by making the list
-             * optional at every level.
+             * It was an upload-time decision, on the reasoning that
+             * reclassifying is a question about readers who already hold the
+             * document and that the part of it the office needs is answered
+             * by the link. Half of that was right and the conclusion was
+             * wrong: the reclassification was *already* possible — My Files'
+             * "Change privacy" on a tracked file goes through
+             * `DocumentRegistrar::reclassify()`, which writes both columns,
+             * answers the link and redraws the label — so the only thing the
+             * omission achieved was that the one screen named after editing a
+             * document could not make the change, and somebody correcting a
+             * level had to go and find its file to do it.
+             *
+             * `sometimes`, because the field is absent on an upload (where
+             * `store()` validates it) and absent from every other caller.
+             * Unchanged is a no-op: `reclassify()` returns early when the
+             * level is already the one asked for, so an ordinary title edit
+             * writes no trail row and re-addresses no link.
+             */
+            'visibility' => ['sometimes', Rule::in(DocumentVisibility::values())],
+            /*
+             * Who may open a restricted document, editable here too.
+             *
+             * Who is tagged is the part the office corrects most often — a
+             * name left off, somebody who has moved on, a document filed
+             * before anybody knew who it was for, which the upload form
+             * invites explicitly by making the list optional at every level.
              *
              * Optional and absent-means-unchanged is deliberately *not* the
              * rule: the form always sends the field, and reading an empty
@@ -920,13 +940,24 @@ class DocumentController extends Controller
         $user = $request->user();
 
         /*
+         * The level in force *after* this save, which is what the rest of the
+         * edit is judged against: tagging is offered where the new level tags
+         * people, not where the old one did, so moving a public document to
+         * private and naming its readers is one save rather than two.
+         */
+        $level = isset($validated['visibility'])
+            ? DocumentVisibility::from($validated['visibility'])
+            : $document->visibility;
+        $reclassifying = $level !== $document->visibility;
+
+        /*
          * Naming recipients *is* sharing a document, so changing the list is
          * what `documents.share` gates — the same check `store()` makes, for
          * the same act. It is asked only when the list actually changes, so a
          * role that cannot share can still correct a title on a document it
          * uploaded while holding one.
          */
-        $taggable = $document->visibility->taggable();
+        $taggable = $level->taggable();
         $current = $taggable ? $document->recipients()->pluck('users.id')->all() : [];
         $wanted = $taggable ? array_map('intval', $validated['recipients'] ?? []) : [];
         $additions = array_values(array_diff($wanted, $current));
@@ -939,12 +970,48 @@ class DocumentController extends Controller
         }
 
         /*
+         * Reclassifying is gated on the same grant, for the same reason: it
+         * decides who may open the document, which is what `documents.share`
+         * names. Widening one to public is the broadest share this
+         * application can make, and narrowing one to confidential revokes a
+         * link other people are holding — neither belongs to a role that may
+         * only correct a title.
+         */
+        if ($reclassifying && ! $user->can('documents.share')) {
+            return back()
+                ->withInput()
+                ->with('error', 'Your role cannot change who a document is shared with.');
+        }
+
+        /*
          * Before the transaction, as every upload path does it: a file the
          * policy refuses must store nothing at all, rather than be rolled back
          * after its bytes are on the disk.
          */
         if ($replacement) {
             $this->policy->assertPermitted($replacement, 'file');
+        }
+
+        /*
+         * The level first, and deliberately not inside the transaction below.
+         *
+         * `reclassify()` is its own act with its own transaction, and what
+         * follows it — revoking a link, minting one, redrawing the stored
+         * label — is not transactional at all, because none of it is a
+         * database write that could be rolled back with the rest of an edit.
+         * Running it first also means everything after it is judged by the
+         * level actually in force: a confidential document being tagged, a
+         * stamp drawn on a document whose classification has just changed.
+         *
+         * A failure of the save that follows therefore leaves the document
+         * reclassified and otherwise untouched, which the trail says in those
+         * words. The alternative — writing the level last — would tag people
+         * against a level that then failed to be written, which is the state
+         * nobody could read off the screen.
+         */
+        if ($reclassifying) {
+            $this->registrar->reclassify($document, $level, $user, $request);
+            $document->refresh();
         }
 
         $notify = DB::transaction(function () use ($request, $document, $type, $validated, $replacement, $additions, $removals) {
@@ -1103,10 +1170,65 @@ class DocumentController extends Controller
         return to_route('documents.edit', $document)->with('success', 'Document updated.');
     }
 
-    public function destroy(Document $document): RedirectResponse
+    /**
+     * Withdraw a document, and put its file in the trash with it.
+     *
+     * **The file goes too, and that is the correction rather than an
+     * extension.** Withdrawing used to clear `deleted_at` on the register row
+     * and nothing else, on the reasoning that deleting a document removes the
+     * entry and not the bytes. True of the data and false on screen: the one
+     * person who had just decided this document should not be in circulation
+     * was left with its file sitting in My Files, where they had no reason to
+     * look for it — so the withdrawal they thought they had made was a
+     * withdrawal of the register entry alone, and anybody holding a share on
+     * the file still had the document.
+     *
+     * So it is one act with one undo. `FileManager::delete()` owns it,
+     * because every structural file operation in this application does: the
+     * ability check, the batch stamp that pairs the two rows, the activity
+     * row and the failure row all live there, and it is what withdraws this
+     * document as part of the same delete. Nothing is erased — both rows are
+     * soft-deleted and `restore()` below is the exact inverse.
+     *
+     * The register row is withdrawn on its own in the two cases where there
+     * is no file to take with it: a document whose file has already been
+     * purged, and one whose file belongs to somebody whose storage this
+     * uploader cannot delete from. A refusal there must not leave the
+     * document on the register, which is the state this method exists to end.
+     *
+     * **It is confirmed against a server-issued code**, as a purge is, and the
+     * reason is the audience rather than the reversibility: a withdrawal stops
+     * a printed label opening and cuts off every reader the document was
+     * shared with, none of whom is on this screen to notice. The code is
+     * asserted **before** ownership is even acted on and before anything is
+     * written, so a wrong one costs nothing — and it is spent either way, so a
+     * confirmation cannot be harvested once and replayed against a second
+     * document. `PURPOSE_WITHDRAW` is its own purpose because a code minted
+     * here must never satisfy a purge, which nothing can undo.
+     */
+    public function destroy(Request $request, Document $document): RedirectResponse
     {
         if (! $this->owns($document)) {
             return $this->unauthorizedRedirect('Only the uploader can delete this document.');
+        }
+
+        $validated = $request->validate([
+            'confirmation' => ['required', 'string', 'size:4'],
+        ]);
+
+        $this->confirmation->assert($request, DeletionConfirmation::PURPOSE_WITHDRAW, $validated['confirmation']);
+
+        $file = $document->file()->first();
+        $user = $request->user();
+
+        if ($file !== null && $this->access->allows($user, $file, FileAbility::Delete)) {
+            // Withdraws this document with it, stamped as one delete.
+            $this->fileManager->delete($user, $file, $request);
+
+            return to_route('documents.index')->with(
+                'success',
+                'Document withdrawn, and its file moved to the trash. You can restore it from the Deleted tab.',
+            );
         }
 
         $document->delete();
@@ -1136,7 +1258,7 @@ class DocumentController extends Controller
      * having gone. If one of these should be on the trail, both should, and
      * that is a change to what every reader of a document learns.
      */
-    public function restore(Document $document): RedirectResponse
+    public function restore(Request $request, Document $document): RedirectResponse
     {
         if (! $this->owns($document)) {
             return $this->unauthorizedRedirect('Only the uploader can restore this document.');
@@ -1148,9 +1270,92 @@ class DocumentController extends Controller
             return back()->with('error', 'That document is already on the register.');
         }
 
+        /*
+         * The file comes back with it, when the same delete took both.
+         *
+         * Keyed on the batch rather than on the file: a document withdrawn on
+         * its own, whose file was trashed separately a week earlier, restores
+         * to the register alone — nobody asked for that file back. Restoring
+         * through `FileManager` is what puts the file where it was, rebuilds
+         * the trashed chain of folders above it, and clears this row as part
+         * of the same act.
+         */
+        $file = $document->file()->withTrashed()->first();
+        $user = $request->user();
+
+        if ($file !== null
+            && $file->trashed()
+            && $document->deleted_batch !== null
+            && $file->deleted_batch === $document->deleted_batch) {
+            $this->fileManager->restore($user, $file, $request);
+
+            return back()->with('success', $document->code.' is back on the register, and its file is back in My Files.');
+        }
+
         $document->restore();
 
         return back()->with('success', $document->code.' is back on the register.');
+    }
+
+    /**
+     * Erase a withdrawn document and its file for good.
+     *
+     * **A trashed thing has two answers, and a withdrawn document had one.**
+     * Everything else in the trash can be restored or deleted permanently;
+     * the document row offered only the way back, so the one kind of row the
+     * trash could never be emptied of was the document — and because its file
+     * is withheld from the file list while the two are paired, there was no
+     * other row to erase it through either.
+     *
+     * It goes through `FileManager::purge()` wherever there is a trashed file
+     * to purge, which is the normal case: that is the one place bytes are
+     * unlinked, an activity row is written *before* the subject disappears,
+     * and the register entry is removed with it. The document is erased on
+     * its own only when there is nothing to pair it with — a file already
+     * purged, or one still live because the two were trashed separately — and
+     * a live file is never taken by this, because deleting the register entry
+     * is not a licence to erase somebody's storage.
+     *
+     * The code is asserted here for the same reason `/files/purge` asserts
+     * it: the request underneath the dialog deletes on its own, so a check
+     * the page performed would be a label on a button. See
+     * App\Services\Files\DeletionConfirmation.
+     */
+    public function purge(Request $request, Document $document): RedirectResponse
+    {
+        if (! $this->owns($document)) {
+            return $this->unauthorizedRedirect('Only the uploader can delete this document.');
+        }
+
+        // Only out of the trash, exactly as a file purge is. Erasing
+        // something still on the register would be a delete with no step
+        // between it and the register listing.
+        if (! $document->trashed()) {
+            return back()->with('error', 'Withdraw this document before deleting it permanently.');
+        }
+
+        $validated = $request->validate([
+            'confirmation' => ['required', 'string', 'size:4'],
+        ]);
+
+        $this->confirmation->assert($request, DeletionConfirmation::PURPOSE_PURGE, $validated['confirmation']);
+
+        $code = $document->code;
+        $file = $document->file()->withTrashed()->first();
+        $user = $request->user();
+
+        if ($file !== null
+            && $file->trashed()
+            && $this->access->allows($user, $file, FileAbility::Delete)) {
+            // Unlinks the bytes and removes this row with them.
+            $this->fileManager->purge($user, $file, $request);
+
+            return back()->with('success', $code.' and its file have been permanently deleted.');
+        }
+
+        $document->forceDelete();
+
+        return back()->with('success', $code.' has been permanently deleted.');
     }
 
     /**
@@ -1328,7 +1533,6 @@ class DocumentController extends Controller
         // basename() still, belt and braces: the name has already been matched
         // against a stored `qr_code_path`, but this is a public route and the
         // value reaches a disk call.
-        $path = 'qrcodes/'.basename($file_name);
         $disk = Storage::disk(FileStorage::DISK);
 
         /*
@@ -1340,21 +1544,37 @@ class DocumentController extends Controller
          * name already stored on the row, so nothing here widens what this
          * route can reach.
          */
-        if (! $disk->exists($path) && basename($file_name) === $document->qr_code_path) {
+        if (basename($file_name) === $document->qr_code_path) {
             $this->qrLabels->materialise($document);
         }
 
-        // Labels written before the move to private storage are still on the
-        // public disk. Serve whichever holds this one.
-        if (! $disk->exists($path)) {
-            $legacy = Storage::disk('public');
+        /*
+         * Where it lives now, then where it used to live.
+         *
+         * `files:reorganize` files a label beside the bytes it labels; a
+         * deployment part-way through that history has it in a `labels/`
+         * section or in a flat `qrcodes/`, and the oldest are on the public
+         * disk, from before labels moved off it. Every candidate is a path
+         * this application composed from a *matched* `qr_code_path`, never
+         * from the URL — `basename()` is still applied to the flat legacy
+         * name, belt and braces, because this is a public route and the
+         * value reaches a disk call.
+         */
+        $candidates = [[$disk, $this->qrLabels->pathFor($document)]];
 
-            abort_unless($legacy->exists($path), 404, 'QR code not found.');
-
-            return $legacy->download($path);
+        foreach ($this->qrLabels->legacyPathsFor($document) as $path) {
+            $candidates[] = [$disk, $path];
         }
 
-        return $disk->download($path);
+        $candidates[] = [Storage::disk('public'), 'qrcodes/'.basename($file_name)];
+
+        foreach ($candidates as [$source, $path]) {
+            if ($source->exists($path)) {
+                return $source->download($path);
+            }
+        }
+
+        abort(404, 'QR code not found.');
     }
 
     /**

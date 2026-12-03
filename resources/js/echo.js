@@ -80,16 +80,44 @@ export const realtime = () => echo !== null;
  * the ordinary failure. A page that said "live" off the key alone would be
  * reporting its own configuration back to the reader.
  *
- * Three states, not two: `off` is a deployment with no key, which is a
- * deliberate choice rather than a fault, and must not be painted as one.
- * `live` and `down` are the connection's own.
+ * Four states, not two, and the fourth is the correction worth understanding.
+ * `off` is a deployment with no key, which is a deliberate choice rather than
+ * a fault and must not be painted as one. `live` and `down` are the
+ * connection's own. `connecting` used to be folded into `down`, so the lamp
+ * reported a fault for the whole of every page load: the socket cannot begin
+ * opening until this module executes — after the bundle parses and the first
+ * page component resolves — and the handshake takes a moment after that, so
+ * red was the first thing the reader saw on every refresh and the honest
+ * answer ("nobody has tried yet") had no colour of its own. A lamp that cries
+ * wolf on every load is a lamp nobody reads when the daemon really is down.
+ *
+ * So `connecting` covers both the first attempt and a reconnection, and
+ * `down` is kept for the states where an attempt has actually *failed* —
+ * which is exactly what Pusher's `unavailable` and `failed` mean. A drop is
+ * therefore amber while it is being retried and red once the retry has
+ * failed, which is the same distinction a reader would draw themselves.
  *
  * Read from Pusher's connection object, which the Reverb broadcaster uses
  * underneath, and kept current by its `state_change` event. Everything is
  * wrapped, because this is decoration: a broadcaster that changes shape must
  * not be able to take a page header down with it.
  */
-export const connection = ref(echo === null ? 'off' : 'down');
+export const connection = ref(echo === null ? 'off' : 'connecting');
+
+/**
+ * Pusher's own vocabulary, mapped onto the lamp's.
+ *
+ * A state this does not name is reported as `down`, because an unrecognised
+ * state is not something to claim a connection on.
+ */
+const LAMP_STATES = {
+    initialized: 'connecting',
+    connecting: 'connecting',
+    connected: 'live',
+    unavailable: 'down',
+    failed: 'down',
+    disconnected: 'down',
+};
 
 if (echo !== null) {
     try {
@@ -97,15 +125,16 @@ if (echo !== null) {
 
         if (pusher?.connection) {
             const read = (state) => {
-                connection.value = state === 'connected' ? 'live' : 'down';
+                connection.value = LAMP_STATES[state] ?? 'down';
             };
 
             read(pusher.connection.state);
             pusher.connection.bind('state_change', ({ current }) => read(current));
         }
     } catch {
-        // Left as it was: an unreadable connection is reported as down, which
-        // is the honest answer and the safe one.
+        // Left as it was: an unreadable connection is reported as whatever it
+        // was, which for a fresh page is `connecting` — the honest answer,
+        // since nothing has told us an attempt failed.
     }
 }
 

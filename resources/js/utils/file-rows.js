@@ -137,8 +137,50 @@ export function rowActions(item, kind, mode = 'browse') {
     }
     if (can.move) items.push({ key: 'move', label: 'Move', icon: 'fa-solid fa-arrow-right-arrow-left', hint: 'Choose a destination folder' });
     if (can.share) items.push({ key: 'share', label: 'Share a link', icon: 'fa-solid fa-link' });
-    if (can.share) items.push({ key: 'privacy', label: 'Change privacy', icon: 'fa-solid fa-lock' });
+    /*
+     * Privacy is a file's own property and is never set on a folder.
+     *
+     * A folder's level is decided where the folder is made and inherited
+     * downward, "most restrictive wins" — so changing it after the fact
+     * reclassifies every file already inside it, including other people's
+     * copies taken into a shared tree, with nothing on screen saying so. The
+     * thing somebody actually means by it is this file, which is what the
+     * entry now offers.
+     */
+    if (kind === 'file' && can.share) items.push({ key: 'privacy', label: 'Change privacy', icon: 'fa-solid fa-lock' });
     if (can.delete) items.push({ key: 'delete', label: 'Delete', icon: 'fa-solid fa-trash', tone: 'danger' });
 
     return items;
+}
+
+/**
+ * What a row is called, and what it is called underneath.
+ *
+ * A **deliberately filed** file is a document, and the document's title is
+ * what somebody typed for it — "Request for Quotation", not
+ * `OB Slip - Llemos @ 2026-11-19 00_12.pdf`, which is whatever a scanner or a
+ * browser happened to name the bytes. So the title leads and the filename sits
+ * under it in small type, where it is still there for somebody matching a row
+ * against a file they have in hand.
+ *
+ * An **automatic** jacket is left alone, and that is the whole narrowing:
+ * every uploaded file carries one now and its title *is* the filename, so
+ * promoting it would print the same string twice on every row in the list.
+ *
+ * Returns null when the row is called what it is called.
+ */
+export function documentTitleOf(file) {
+    const tracked = file?.tracked;
+
+    if (!tracked || tracked.filed !== 'deliberate') return null;
+
+    const title = (tracked.title ?? '').trim();
+    const name = file.display_name || file.name || '';
+
+    return title === '' || title === name ? null : title;
+}
+
+/** The heading for a file row: its document's title, or its own name. */
+export function rowHeading(file) {
+    return documentTitleOf(file) ?? (file?.display_name || file?.name || '');
 }

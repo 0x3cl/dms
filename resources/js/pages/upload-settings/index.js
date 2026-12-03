@@ -227,7 +227,7 @@ export default defineComponent({
             </div>
 
             <form class="mt-6" @submit.prevent="confirming = true">
-                <div class="flex flex-wrap items-center gap-2 rounded-lg bg-slate-100 p-1">
+                <div data-tour="upload-tabs" class="flex flex-wrap items-center gap-2 rounded-lg bg-slate-100 p-1">
                     <button
                         v-for="entry in [
                             { key: 'types', label: 'File types', icon: 'fa-solid fa-file-circle-check' },
@@ -244,7 +244,7 @@ export default defineComponent({
                 </div>
 
                 <!-- ------------------------------------------------ File types -->
-                <div v-show="panel === 'types'" class="mt-5">
+                <div v-show="panel === 'types'" data-tour="upload-types" class="mt-5">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div>
                             <h3 class="text-sm font-bold uppercase tracking-wide text-slate-900">What may be uploaded</h3>

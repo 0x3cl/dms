@@ -52,9 +52,9 @@ export default defineComponent({
          *
          * They are here because the Trash is the screen named after the
          * question "I deleted something, where is it" — a soft-deleted thing
-         * that appears nowhere on it is a thing people hunt for. Not files:
-         * withdrawing a document does not delete its bytes, which is exactly
-         * what the row says.
+         * that appears nowhere on it is a thing people hunt for. Its file
+         * is in the trash with it and goes back with it, so it has no row of
+         * its own in the list above: one delete is one row, and this is it.
          */
         documents: { type: Array, default: () => [] },
         folder: { type: Object, default: null },
@@ -124,9 +124,16 @@ export default defineComponent({
 
             if (!item) return '';
 
-            return item.restores_home
+            const where = item.restores_home
                 ? `${item.name} came from a folder that no longer exists, so it will be restored into your storage root.`
                 : `${item.name} will be restored to ${item.restores_to}.`;
+
+            // And the register entry that came here with it goes back too —
+            // the two rows are one delete, and this is the row somebody may
+            // have reached without the document in mind.
+            return item.tracked_code
+                ? `${where} ${item.tracked_code} goes back on the register with it.`
+                : where;
         });
 
         // --------------------------------------------------------------- purge
@@ -135,30 +142,68 @@ export default defineComponent({
         const purgeError = ref('');
         const startPurge = (items) => {
             purgeError.value = '';
-            purging.value = { items };
+            purging.value = { items, document: null };
         };
+        /*
+         * One dialog, two endpoints.
+         *
+         * A withdrawn document is erased through the documents module's own
+         * route — this screen lists documents, it does not own them, exactly
+         * as the restore above is posted rather than reimplemented. What is
+         * shared is the *confirmation*: the same server-issued code, typed
+         * into the same dialog, because a trashed thing has two answers
+         * wherever it is listed and a row whose permanent delete looked
+         * different would read as a different kind of act.
+         */
         const confirmPurge = (code) => {
+            const document = purging.value.document;
+
             purgeProcessing.value = true;
-            router.post('/files/purge', {
-                items: purging.value.items.map(({ kind, public_id: publicId }) => ({ kind, public_id: publicId })),
-                confirmation: code,
-            }, {
-                preserveScroll: true,
-                onError: (errors) => {
-                    purgeError.value = errors.confirmation ?? errors.item ?? 'That could not be deleted.';
+            router.post(
+                document ? `/documents/${document.id}/purge` : '/files/purge',
+                document
+                    ? { confirmation: code }
+                    : {
+                        items: purging.value.items.map(({ kind, public_id: publicId }) => ({ kind, public_id: publicId })),
+                        confirmation: code,
+                    },
+                {
+                    preserveScroll: true,
+                    onError: (errors) => {
+                        purgeError.value = errors.confirmation ?? errors.item ?? 'That could not be deleted.';
+                    },
+                    onSuccess: () => { purging.value = null; },
+                    onFinish: () => { purgeProcessing.value = false; },
                 },
-                onSuccess: () => { purging.value = null; },
-                onFinish: () => { purgeProcessing.value = false; },
-            });
+            );
         };
 
         const act = ({ item, kind, action }) => {
-            // A document is restored through the documents module's own
-            // route; everything else goes to /files/restore.
-            if (kind === 'document') { restoringDocument.value = item; return; }
+            if (kind === 'document') {
+                if (action === 'purge') {
+                    purgeError.value = '';
+                    // `public_id` is only what the dialog's preview request
+                    // is built from; the code is what the purge is posted
+                    // against, so the tracking code is the honest value here.
+                    purging.value = {
+                        document: item,
+                        items: [{ kind: 'document', public_id: item.code, name: item.title }],
+                    };
+
+                    return;
+                }
+
+                restoringDocument.value = item;
+
+                return;
+            }
 
             if (action === 'restore') { restoring.value = { item, kind }; return; }
-            if (action === 'purge') { startPurge([{ kind, public_id: item.public_id, name: item.name }]); }
+            if (action === 'purge') {
+                // `code` is what makes the dialog say which register entry
+                // goes with these bytes: the two rows are one delete.
+                startPurge([{ kind, public_id: item.public_id, name: item.name, code: item.tracked_code ?? null }]);
+            }
         };
 
         return {

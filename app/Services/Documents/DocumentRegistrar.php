@@ -18,6 +18,7 @@ use App\Services\Files\ThumbnailGenerator;
 use App\Services\TrackingCodeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 
@@ -524,6 +525,92 @@ class DocumentRegistrar
 
         if ($notify) {
             Notification::send($recipients, new PrivateDocumentShared($document, $document->user ?? $recipients->first()));
+        }
+    }
+
+    /**
+     * Change what a document's classification is, from either module.
+     *
+     * **One act with two visible halves, which is why it is here and not in
+     * either caller.** A deliberately filed document governs its own bytes —
+     * `AccessResolver::forFile()` answers a filed file by the *document's*
+     * rule and nothing else — so writing `files.visibility` on such a file
+     * changed a column nothing reads: the dialog in My Files said Private,
+     * saved, and the row went on reading Public, because the badge was the
+     * document's answer and the radio was the file's. Nothing was wrong with
+     * either; they were answering different questions, and only one of them
+     * decided anything.
+     *
+     * So a change made anywhere writes the document's level and keeps the
+     * file row in step with it. The file column stays written rather than
+     * left behind because it is what governs the bytes the moment the
+     * document stops doing so — a withdrawal, a purge — and a stale value
+     * there would be the old classification quietly coming back.
+     *
+     * Three things follow the level and are done here for the same reason:
+     *
+     * **A confidential document has no link, ever.** One already handed out
+     * is revoked rather than left to fail closed on redemption — it would,
+     * but a link nobody revoked is a URL somebody goes on sending.
+     *
+     * **A document that may have a link gets one**, so the printed label has
+     * something real to point at; `ensureLinkFor()` is a no-op when one
+     * exists, so widening a level never re-addresses a URL already in
+     * circulation.
+     *
+     * **The label is rewritten**, because what it encodes is decided by the
+     * level: a share link where there is one, the tracking URL where there
+     * cannot be. A failure to redraw must not fail the reclassification — the
+     * classification is what was asked for and is already written, and a
+     * stale label is fixed by the next create or revoke, where a throw would
+     * leave the person believing nothing happened.
+     */
+    public function reclassify(
+        Document $document,
+        DocumentVisibility $to,
+        User $actor,
+        ?Request $request = null,
+    ): void {
+        $from = $document->visibility;
+
+        if ($from === $to) {
+            return;
+        }
+
+        DB::transaction(function () use ($document, $from, $to, $actor, $request): void {
+            $document->update(['visibility' => $to->value]);
+
+            // The bytes' own column, kept in step: see above.
+            $document->file()->withTrashed()->first()?->update(['visibility' => $to->value]);
+
+            DocumentLog::record(
+                $document,
+                DocumentAction::Reclassified,
+                $actor,
+                'Changed from '.$from->label().' to '.$to->label(),
+                $request?->ip(),
+            );
+        });
+
+        $document->refresh()->unsetRelation('shareLinks');
+
+        $link = $this->sharing->activeLinkFor($document);
+
+        if ($link !== null && ! $to->linkable()) {
+            $this->sharing->revokeLink($link, $actor);
+            $document->unsetRelation('shareLinks');
+        } else {
+            $this->sharing->ensureLinkFor($document, $actor);
+            $document->unsetRelation('shareLinks');
+        }
+
+        try {
+            Storage::disk(FileStorage::DISK)->put(
+                'qrcodes/'.$this->qrLabels->fileName($document->code),
+                $this->qrLabels->png($this->qrLabels->targetFor($document)),
+            );
+        } catch (\Throwable $e) {
+            report($e);
         }
     }
 }

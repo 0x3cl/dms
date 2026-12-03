@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Deletion\DependencyInspector;
 use App\Support\Modules;
 use App\Support\Roles;
 use Illuminate\Http\RedirectResponse;
@@ -22,6 +23,8 @@ use Spatie\Permission\PermissionRegistrar;
  */
 class RoleController extends Controller
 {
+    public function __construct(private readonly DependencyInspector $dependencies) {}
+
     public function index(Request $request): Response
     {
         $entries = $this->entries($request);
@@ -68,8 +71,15 @@ class RoleController extends Controller
             return back()->with('error', 'The '.Roles::SUPERADMIN.' role cannot be deleted.');
         }
 
-        if ($role->users()->exists()) {
-            return back()->with('error', 'Reassign the accounts holding this role before deleting it.');
+        /*
+         * After the SUPERADMIN guard, not before it: that refusal is about
+         * identity rather than dependency — the role Gate::before
+         * short-circuits on cannot be deleted even when nobody holds it.
+         */
+        $report = $this->dependencies->inspect($role);
+
+        if ($report->blocked()) {
+            return back()->with('error', $report->summary());
         }
 
         $role->delete();

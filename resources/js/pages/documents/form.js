@@ -172,6 +172,42 @@ export default defineComponent({
             }
         });
 
+        /*
+         * What reclassifying is about to do, in the words of what stops
+         * working rather than "are you sure".
+         *
+         * Three outcomes and they are not the same size. Confidential ends
+         * the link — every copy of that URL, which is what a printed label
+         * encodes — so it is the one drawn in rose. Public opens the document
+         * to anybody holding the tracking code, which is printed on the
+         * folder. Private narrows it to the people tagged on it, and the
+         * reader it closes it for is told nothing beyond that it exists.
+         */
+        const levelChange = computed(() => {
+            if (!isEditing.value || form.visibility === props.document?.visibility) {
+                return null;
+            }
+
+            if (form.visibility === 'confidential') {
+                return {
+                    tone: 'bg-rose-50 text-rose-700',
+                    message: 'Only the people tagged below will be able to open this. Any share link is revoked, every copy of its URL stops working, and the printed label falls back to one that needs a sign-in.',
+                };
+            }
+
+            if (form.visibility === 'public') {
+                return {
+                    tone: 'bg-amber-50 text-amber-800',
+                    message: 'Anyone holding the tracking code will be able to open this, including somebody with no account. The code is printed on the folder.',
+                };
+            }
+
+            return {
+                tone: 'bg-amber-50 text-amber-800',
+                message: 'Only you and the people tagged below will be able to open this. A link can still be sent, and anybody reading it on the tracking code alone loses access the moment this is saved.',
+            };
+        });
+
         /** What the tagging section is about to do, stated before it is saved. */
         const tagChanges = computed(() => {
             const before = props.recipients.map(Number);
@@ -549,6 +585,10 @@ export default defineComponent({
 
             const parts = [];
 
+            if (levelChange.value) {
+                parts.push(`this document becomes ${selected.value?.label?.toLowerCase() ?? form.visibility}`);
+            }
+
             if (tagChanges.value.added) {
                 parts.push(`${tagChanges.value.added} ${tagChanges.value.added === 1 ? 'person' : 'people'} will be given this document and notified`);
             }
@@ -580,7 +620,7 @@ export default defineComponent({
 
         return {
             backHref: registerHref(), cancel, chooseFolder, choosingFolder, confirm, confirmMessage, folderLabel,
-            alreadyMarked, form, isEditing, markable, markNote, proceed, request, selected, tagChanges, typeOptions,
+            alreadyMarked, form, isEditing, levelChange, markable, markNote, proceed, request, selected, tagChanges, typeOptions,
         };
     },
     template: `
@@ -634,7 +674,7 @@ export default defineComponent({
                     "Tracked Documents {year}" folder instead, which is the
                     system arranging somebody else's filing for them.
                 -->
-                <div v-if="!isEditing && can.chooseFolder">
+                <div v-if="!isEditing && can.chooseFolder" data-tour="document-folder">
                     <span class="text-sm font-semibold text-slate-700">Save to <span class="font-normal text-slate-500">(optional)</span></span>
                     <div class="mt-2 flex flex-wrap items-center gap-3">
                         <span class="inline-flex min-w-0 items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700">
@@ -667,7 +707,7 @@ export default defineComponent({
                                 Anyone who can read this document can leave a note on it. Comments are kept against the file version they were written about.
                             </p>
                         </div>
-                        <ToggleSwitch v-model="form.comments_enabled" label="Allow comments on this document" />
+                        <ToggleSwitch data-tour="document-comments-toggle" v-model="form.comments_enabled" label="Allow comments on this document" />
                     </div>
                     <p v-if="isEditing" class="mt-1 text-xs text-slate-500">Turning this off closes the thread. Nothing already written is deleted.</p>
                 </div>
@@ -679,7 +719,7 @@ export default defineComponent({
                     nothing — canCarryMark() is the same test the server
                     uses, asked of the file in hand.
                 -->
-                <div v-if="markable" class="md:col-span-2">
+                <div v-if="markable" data-tour="document-stamp" class="md:col-span-2">
                     <div class="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5">
                         <div class="min-w-0">
                             <p class="text-sm font-semibold text-slate-700">Stamp the tracking code into the file</p>
@@ -707,10 +747,23 @@ export default defineComponent({
                     <p class="mt-1 text-xs text-slate-500">Recorded in the version history and on the document's audit trail.</p>
                 </label>
 
-                <!-- The level is set at upload and not here: reclassifying
-                     is a question about the readers who already hold the
-                     document. Who is tagged *is* editable, below. -->
-                <fieldset v-if="!isEditing" data-tour="document-visibility" class="md:col-span-2">
+                <!--
+                    The level, on both forms.
+
+                    It was upload-only, and the omission protected nothing:
+                    the same change was already reachable from My Files, where
+                    "Change privacy" on a tracked file reclassifies the
+                    document it belongs to. So the one screen named after
+                    editing a document was the one that could not correct its
+                    classification, and somebody doing it had to go and find
+                    the file instead.
+
+                    What follows the choice is stated rather than left to be
+                    discovered, because every part of it lands on people who
+                    are not on screen: a link revoked, a label redrawn, and
+                    readers who could open this a moment ago.
+                -->
+                <fieldset data-tour="document-visibility" class="md:col-span-2">
                     <legend class="text-sm font-semibold text-slate-700">Who can open this document?</legend>
                     <!-- The cards come from App\Enums\DocumentVisibility, so the
                          wording lives with the rule it describes, and the row is
@@ -730,6 +783,14 @@ export default defineComponent({
                         </label>
                     </div>
                     <p v-if="form.errors.visibility" class="error">{{ form.errors.visibility }}</p>
+                    <!--
+                        What changing it does, and only while it is changing:
+                        a sentence standing over an unchanged level is noise
+                        on every ordinary title edit.
+                    -->
+                    <p v-if="isEditing && levelChange" class="mt-3 rounded-xl px-4 py-2.5 text-sm font-semibold" :class="levelChange.tone">
+                        <i class="fa-solid fa-triangle-exclamation mr-1.5" aria-hidden="true"></i>{{ levelChange.message }}
+                    </p>
                 </fieldset>
 
                 <!--
@@ -742,7 +803,7 @@ export default defineComponent({
                     control is identical and only the wording says which of the
                     two moments this is.
                 -->
-                <div v-if="selected && selected.taggable" class="md:col-span-2">
+                <div v-if="selected && selected.taggable" data-tour="document-recipients" class="md:col-span-2">
                     <!--
                         Optional at every level, confidential included,
                         and the label says so rather than carrying an

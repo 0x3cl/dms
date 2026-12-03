@@ -33,6 +33,12 @@ use Illuminate\Support\Collection;
  *   7. the `files.manage` module permission — read only
  *   8. otherwise denied
  *
+ * Clause 7 is also the one thing reached *after* clause 2: a filed file the
+ * document's rule refuses still answers the administrator's read, because
+ * `scopeVisible()` has always listed it for them. Nothing else about clause 2
+ * is qualified — a share, an inherited share and a visibility level are all
+ * still shut out of a filed document's bytes.
+ *
  * Everything fails closed: an unrecognised subject, a null user, a missing
  * folder chain and an expired grant all resolve to denied rather than to "no
  * rule said no".
@@ -369,10 +375,49 @@ class AccessResolver
         $document = $file->governingDocument();
 
         if ($document) {
-            return $this->forDocument($user, $document);
+            $grant = $this->forDocument($user, $document);
+
+            /*
+             * The administrator's read reaches a filed document's bytes too.
+             *
+             * It did not, and the gap showed as a contradiction on one
+             * screen: `scopeVisible()` short-circuits for `files.manage`, so
+             * Browse Storage *listed* every tracked document in the
+             * institute — name, size, owner, classification — while every
+             * ability on the row resolved false, because this clause
+             * returned the document's own refusal and never reached the
+             * module read in `forItem()`. The administrator could see that a
+             * confidential file existed and could do nothing with it: the
+             * disclosure without the capability, which is the wrong half of
+             * the trade.
+             *
+             * So the document's rule still decides first, and decides alone
+             * for everybody it answers — what is added underneath it is the
+             * same read `files.manage` already grants over every untracked
+             * file, no shares and no visibility clause, which is why only
+             * `administratorRead()` is consulted rather than `forItem()`.
+             * There is no new door here: the listing already said this.
+             */
+            return $grant->isDenied() ? $this->administratorRead($user) : $grant;
         }
 
         return $this->forItem($user, $file);
+    }
+
+    /**
+     * `files.manage` — the administrator's read across other people's storage.
+     *
+     * Read only, and deliberately so: somebody auditing storage needs to be
+     * able to look, not to edit or delete in another person's name. Write
+     * still requires ownership or a share.
+     */
+    private function administratorRead(?User $user): AccessGrant
+    {
+        if ($user?->can('files.manage')) {
+            return AccessGrant::of([FileAbility::View, FileAbility::Download], AccessSource::ModuleManage);
+        }
+
+        return AccessGrant::denied();
     }
 
     private function forFolder(?User $user, Folder $folder): AccessGrant
@@ -419,18 +464,7 @@ class AccessResolver
             return $byVisibility;
         }
 
-        /*
-         * `files.manage` — the administrator's read.
-         *
-         * Read only, and deliberately so: somebody auditing storage needs to
-         * be able to look, not to edit or delete in another person's name.
-         * Write still requires ownership or a share.
-         */
-        if ($user?->can('files.manage')) {
-            return AccessGrant::of([FileAbility::View, FileAbility::Download], AccessSource::ModuleManage);
-        }
-
-        return AccessGrant::denied();
+        return $this->administratorRead($user);
     }
 
     /**

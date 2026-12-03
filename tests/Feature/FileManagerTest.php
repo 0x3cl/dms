@@ -620,4 +620,56 @@ class FileManagerTest extends TestCase
         $this->assertSame('private', $row->context['from']);
         $this->assertSame('confidential', $row->context['to']);
     }
+
+    /**
+     * And on a filed file it reclassifies the document, which is the only
+     * thing that decides anything.
+     *
+     * `AccessResolver::forFile()` answers a deliberately filed file by its
+     * document's rule and never reads the file row's own column — so writing
+     * that column alone was a dialog that saved and changed nothing: it said
+     * Private while the card went on reading Public, the badge answering for
+     * the document and the radio for the file.
+     */
+    public function test_changing_privacy_on_a_filed_file_reclassifies_its_document(): void
+    {
+        $uploader = User::factory()->superadmin()->create();
+
+        $this->actingAs($uploader)->post('/documents', [
+            'title' => 'Memo',
+            'document_type_id' => \App\Models\DocumentType::query()->where('code', 'MEMO')->value('id'),
+            'visibility' => 'public',
+            'file' => UploadedFile::fake()->create('memo.pdf', 16, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+
+        $document = \App\Models\Document::query()->latest('id')->firstOrFail();
+        $file = File::query()->findOrFail($document->file_id);
+
+        $this->actingAs($uploader)->post('/files/visibility', [
+            'kind' => 'file',
+            'public_id' => $file->public_id,
+            'visibility' => 'confidential',
+        ])->assertSessionHasNoErrors();
+
+        // Both columns, and the trail entry that says it happened.
+        $this->assertSame('confidential', $document->fresh()->visibility->value);
+        $this->assertSame('confidential', $file->fresh()->visibility->value);
+        $this->assertTrue($document->logs()->where('action', 'reclassified')->exists());
+
+        // A confidential document has no link, ever — including one minted
+        // before it became confidential.
+        $this->assertFalse(
+            $document->shareLinks()->whereNull('revoked_at')->exists(),
+            'a live link must not survive a reclassification to confidential',
+        );
+
+        // And it reads the same from both modules.
+        $row = collect($this->actingAs($uploader)->get('/files')->viewData('page')['props']['files']['data'])
+            ->firstWhere('public_id', $file->public_id);
+        $this->assertSame('confidential', $row['visibility']);
+
+        $entry = collect($this->actingAs($uploader)->get('/documents?tab=mine')->viewData('page')['props']['documents']['data'])
+            ->firstWhere('id', $document->id);
+        $this->assertSame('confidential', $entry['visibility']);
+    }
 }

@@ -3,6 +3,7 @@
 namespace App\Services\Documents;
 
 use App\Models\Document;
+use App\Services\Files\FilePathFactory;
 use App\Services\Files\FileStorage;
 use Illuminate\Support\Facades\Storage;
 
@@ -45,6 +46,7 @@ class QrLabelService
     public function __construct(
         private readonly string $logoPath = '',
         private readonly QrLabelRenderer $renderer = new QrLabelRenderer,
+        private readonly FilePathFactory $paths = new FilePathFactory,
     ) {}
 
     /**
@@ -112,6 +114,53 @@ class QrLabelService
     }
 
     /**
+     * Where this document's label lives on the private disk.
+     *
+     * `FilePathFactory` owns it, as it owns every other path, so a label is
+     * filed under the month its document was — see `labels/` there. The
+     * stored column stays the bare file name it has always been: it is the
+     * key `downloadQr()` matches a requested name against, and it travels as
+     * one URL segment.
+     */
+    public function pathFor(Document $document): string
+    {
+        return $this->paths->labelFor($document);
+    }
+
+    /**
+     * Where this label used to live, for the one route that still has to
+     * find it on a deployment that has not run `files:reorganize`.
+     *
+     * @return list<string>
+     */
+    public function legacyPathsFor(Document $document): array
+    {
+        return $this->paths->legacyLabelsFor($document);
+    }
+
+    /**
+     * Unlink a label whose document is being erased.
+     *
+     * Purging a file force-deletes the `documents` row that pointed at it —
+     * see `FileManager::purge()` — and for a long time left the label
+     * behind: a branded PNG, forty-odd kilobytes, referenced by nothing that
+     * could ever find it again, one per purge, forever. `FileStorage` does
+     * exactly this for a file's own bytes, its versions and its thumbnails;
+     * a label is the one artefact of a document that is not a `files` row,
+     * so it needs the one caller that knows it exists.
+     */
+    public function forget(Document $document): void
+    {
+        $disk = Storage::disk(FileStorage::DISK);
+
+        foreach ([$this->pathFor($document), ...$this->paths->legacyLabelsFor($document)] as $path) {
+            if ($disk->exists($path)) {
+                $disk->delete($path);
+            }
+        }
+    }
+
+    /**
      * The stored label's path on the private disk, rendering it if it is not
      * there yet.
      *
@@ -131,7 +180,7 @@ class QrLabelService
      */
     public function materialise(Document $document): string
     {
-        $path = 'qrcodes/'.($document->qr_code_path ?: $this->fileName($document->code));
+        $path = $this->pathFor($document);
         $disk = Storage::disk(FileStorage::DISK);
 
         if (! $disk->exists($path)) {

@@ -4,13 +4,17 @@ namespace App\Services\Files;
 
 use App\Enums\ActivityAction;
 use App\Enums\DocumentAction;
+use App\Enums\DocumentVisibility;
 use App\Enums\FileAbility;
 use App\Enums\FileVisibility;
+use App\Models\Document;
 use App\Models\DocumentLog;
 use App\Models\File;
 use App\Models\Folder;
 use App\Models\User;
 use App\Services\Access\AccessResolver;
+use App\Services\Documents\DocumentRegistrar;
+use App\Services\Documents\QrLabelService;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +43,20 @@ class FileManager
         private readonly FileEventRecorder $events,
         private readonly ThumbnailGenerator $thumbnails,
         private readonly FileVersionService $versions,
+        /*
+         * The registrar, for the one operation that reaches a document.
+         *
+         * No cycle: it depends on the tracking-code, label, sharing, type,
+         * stamp and thumbnail services, none of which depend on this class.
+         */
+        private readonly DocumentRegistrar $registrar,
+        /*
+         * For one thing only: unlinking a label when a purge erases the
+         * document it belonged to. A label is the one artefact of a
+         * document that is not a `files` row, so `FileStorage` cannot
+         * reach it.
+         */
+        private readonly QrLabelService $qrLabels,
     ) {}
 
     public function rootFor(User $user): Folder
@@ -619,9 +637,11 @@ class FileManager
                  */
                 $this->stamp(File::query(), $files->pluck('id'), $batch);
                 $this->stamp(Folder::query(), $descendants->pluck('id'), $batch);
+                $this->withdrawDocumentsOf($files->pluck('id'), $batch);
             } else {
                 $item->delete();
                 $this->stamp(File::query(), collect([$item->id]), $batch);
+                $this->withdrawDocumentsOf(collect([$item->id]), $batch);
             }
 
             $this->events->record(ActivityAction::Deleted, $item, $actor, $request);
@@ -685,11 +705,17 @@ class FileManager
                 $item->deleted_batch = $batch;
                 $this->restoreSubtreeOf($item);
             } else {
+                // Captured before restore() clears it: the document withdrawn
+                // with these bytes is found by it.
+                $batch = $item->deleted_batch;
+
                 $item->restore();
                 $item->update([
                     'folder_id' => $container->id,
                     'name' => $name,
                 ]);
+
+                $this->reinstateDocumentsOf(collect([$item->id]), $batch);
             }
 
             $this->events->record(ActivityAction::Restored, $item->refresh(), $actor, $request, [
@@ -770,6 +796,35 @@ class FileManager
             ...$context,
         ]);
 
+        /*
+         * The register entry goes with the bytes, for good.
+         *
+         * `documents.file_id` is `nullOnDelete`, so without this a purge left
+         * a document behind reporting its file as missing — restorable, on
+         * the Deleted tab, and incapable of ever opening again. A purge is
+         * the one delete nothing can undo, so the document is removed rather
+         * than withdrawn: there is nothing left for it to be a jacket on.
+         *
+         * `document_logs.document_id` is `nullOnDelete` beside a snapshot of
+         * the actor and the office, so the history of what happened to it
+         * survives the row, which is exactly what those snapshots are for.
+         */
+        Document::withTrashed()->where('file_id', $file->id)->get()
+            ->each(function (Document $document): void {
+                /*
+                 * The label goes with it.
+                 *
+                 * A document's QR label is the one artefact of it that is
+                 * not a `files` row, so `FileStorage::delete()` — which
+                 * takes the bytes, every superseded version and every
+                 * thumbnail — does not reach it. Without this a purge left
+                 * a branded PNG on disk referenced by nothing that could
+                 * ever find it again, one per purge, forever.
+                 */
+                $this->qrLabels->forget($document);
+                $document->forceDelete();
+            });
+
         $this->storage->delete($file);
         $file->forceDelete();
     }
@@ -820,11 +875,64 @@ class FileManager
             ->sortBy('depth')
             ->each(fn (Folder $child) => $child->restore());
 
-        File::withTrashed()
+        $files = File::withTrashed()
             ->whereIn('folder_id', $descendants->pluck('id'))
             ->where('deleted_batch', $batch)
-            ->get()
-            ->each(fn (File $file) => $file->restore());
+            ->get();
+
+        $files->each(fn (File $file) => $file->restore());
+
+        $this->reinstateDocumentsOf($files->pluck('id'), $batch);
+    }
+
+    /**
+     * Withdraw the documents filed on these files, as part of one delete.
+     *
+     * **A document and its file are one thing to the person deleting either.**
+     * Leaving the document on the register was not a smaller version of this
+     * — it was a document whose page opened, whose tracking code resolved and
+     * whose every byte answered 404, which is the worst of the three available
+     * outcomes. So the register entry goes with the bytes, carrying the same
+     * batch, and comes back with them.
+     *
+     * Written straight through the query rather than per model so the stamp
+     * lands in the same statement: `SoftDeletes::runSoftDelete` writes only
+     * `deleted_at`, so an attribute set before `delete()` would not persist.
+     *
+     * @param  \Illuminate\Support\Collection<int, int>  $fileIds
+     */
+    private function withdrawDocumentsOf($fileIds, string $batch): void
+    {
+        if ($fileIds->isEmpty()) {
+            return;
+        }
+
+        Document::query()
+            ->whereIn('file_id', $fileIds)
+            ->update(['deleted_at' => now(), 'deleted_batch' => $batch]);
+    }
+
+    /**
+     * Put back exactly the documents this delete withdrew.
+     *
+     * Keyed on the batch, never on the file alone: a document somebody
+     * withdrew from the register a week ago, whose file is deleted and
+     * restored today, must stay withdrawn — they never asked for it back. A
+     * null batch is a withdrawal from before the column existed and matches
+     * nothing, which is the same conservative answer.
+     *
+     * @param  \Illuminate\Support\Collection<int, int>  $fileIds
+     */
+    private function reinstateDocumentsOf($fileIds, ?string $batch): void
+    {
+        if ($batch === null || $fileIds->isEmpty()) {
+            return;
+        }
+
+        Document::onlyTrashed()
+            ->whereIn('file_id', $fileIds)
+            ->where('deleted_batch', $batch)
+            ->update(['deleted_at' => null, 'deleted_batch' => null]);
     }
 
     /**
@@ -900,6 +1008,38 @@ class FileManager
         $this->assert($actor, $item, FileAbility::Share, 'You cannot change the privacy of that.');
 
         $from = $item->visibility;
+
+        /*
+         * A filed document's level is the document's, not the file row's.
+         *
+         * `AccessResolver::forFile()` answers a deliberately filed file by
+         * its document's rule and nothing else, so writing `files.visibility`
+         * on one changed a column nothing reads: the dialog said Private,
+         * saved, and the card went on reading Public — the badge answering
+         * for the document while the radio answered for the file. The
+         * reclassification is one act and lives in one place, which writes
+         * both columns, re-answers the document's link and redraws its label.
+         */
+        $document = $item instanceof File ? $item->governingDocument() : null;
+
+        if ($document !== null) {
+            $this->registrar->reclassify(
+                $document,
+                DocumentVisibility::from($visibility->value),
+                $actor,
+                $request,
+            );
+
+            $this->events->record(ActivityAction::VisibilityChanged, $item->refresh(), $actor, $request, [
+                'from' => $from?->value,
+                'to' => $visibility->value,
+                // Which register entry this answered for, since the change
+                // reaches further than the row it was made on.
+                'document' => $document->code,
+            ]);
+
+            return;
+        }
 
         DB::transaction(function () use ($actor, $item, $visibility, $from, $request): void {
             $item->update(['visibility' => $visibility->value]);

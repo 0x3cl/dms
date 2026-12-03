@@ -90,8 +90,18 @@ export default defineComponent({
         wider
         @close="$emit('close')"
         @confirm="apply">
-        <div class="space-y-4 text-left">
-            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="space-y-5 text-left">
+            <!--
+                Two columns, not four.
+
+                Four across a 1024px card left every control about 210px wide:
+                "Everything I can see" and a staff member's full name both
+                truncated inside their own select, so the filter could not be
+                read without opening it. Eight controls over four rows of two
+                is a taller dialog and a legible one, and the body is the only
+                part of the card that scrolls.
+            -->
+            <div class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
                 <label class="block">
                     <span class="text-sm font-semibold text-slate-700">Sharing</span>
                     <select v-model="draft.access" class="field">

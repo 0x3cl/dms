@@ -7,6 +7,7 @@ use App\Services\ProfileImageService;
 use Database\Seeders\StaffSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -161,5 +162,80 @@ class AvatarTest extends TestCase
         $this->assertNotNull($staff->division_id);
         $this->assertSame('Maria Santos', $staff->name);
         $this->assertTrue($staff->hasRole(\App\Support\Roles::STAFF));
+    }
+
+    /*
+     * ------------------------------------------------------------------
+     * The generated drawing, served from here.
+     *
+     * The property is that a seed is resolved **once**: a face is a pure
+     * function of its seed, so a page of thirty staff must not be thirty
+     * outbound requests on every navigation. The second request for a seed
+     * reads the local copy, and a failure is never written into it — an
+     * unreachable DiceBear must not freeze a face as initials for the year
+     * the cache headers promise.
+     * ------------------------------------------------------------------
+     */
+
+    public function test_a_generated_face_is_fetched_once_and_then_served_locally(): void
+    {
+        Storage::fake('local');
+        Http::fake(['api.dicebear.com/*' => Http::response('<svg xmlns="http://www.w3.org/2000/svg"></svg>')]);
+
+        $this->actingAs(User::factory()->create());
+
+        $first = $this->get('/avatars/face.svg?seed=Maria+Santos');
+        $first->assertOk();
+        $first->assertHeader('content-type', 'image/svg+xml');
+        $this->assertStringContainsString('immutable', (string) $first->headers->get('cache-control'));
+
+        $second = $this->get('/avatars/face.svg?seed=Maria+Santos');
+        $second->assertOk();
+
+        // One outbound request for two page views, which is the whole point.
+        Http::assertSentCount(1);
+    }
+
+    public function test_an_unreachable_drawing_service_falls_back_to_initials_and_caches_nothing(): void
+    {
+        Storage::fake('local');
+        Http::fake(['api.dicebear.com/*' => Http::response('nope', 503)]);
+
+        $this->actingAs(User::factory()->create());
+
+        $response = $this->get('/avatars/face.svg?seed=Maria+Santos');
+
+        $response->assertOk();
+        $response->assertHeader('content-type', 'image/svg+xml');
+        $response->assertSee('MS', escape: false);
+        // Served, never stored: the next request has to try again.
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('cache-control'));
+
+        $this->get('/avatars/face.svg?seed=Maria+Santos');
+
+        Http::assertSentCount(2);
+    }
+
+    public function test_a_reply_that_is_not_a_drawing_is_not_cached_as_one(): void
+    {
+        Storage::fake('local');
+        // A 200 carrying an error page is the case a status check misses.
+        Http::fake(['api.dicebear.com/*' => Http::response('<html>rate limited</html>')]);
+
+        $this->actingAs(User::factory()->create());
+
+        $response = $this->get('/avatars/face.svg?seed=Maria+Santos');
+
+        $response->assertOk();
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('cache-control'));
+        $this->assertStringNotContainsString('rate limited', $response->getContent());
+    }
+
+    public function test_a_seed_is_required_and_bounded(): void
+    {
+        $this->actingAs(User::factory()->create());
+
+        $this->get('/avatars/face.svg')->assertSessionHasErrors('seed');
+        $this->get('/avatars/face.svg?seed='.str_repeat('a', 121))->assertSessionHasErrors('seed');
     }
 }

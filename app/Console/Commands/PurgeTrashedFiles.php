@@ -11,6 +11,7 @@ use App\Services\Files\FilePathFactory;
 use App\Services\Files\FileStorage;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Permanently remove long-trashed files, and the files nothing points at.
@@ -36,6 +37,7 @@ class PurgeTrashedFiles extends Command
     protected $signature = 'files:purge
         {--days=30 : Only purge items trashed at least this many days ago}
         {--orphans : Also remove files no document and no folder points at}
+        {--disk : Also remove bytes on disk that no row points at}
         {--dry-run : Report what would be removed without removing it}';
 
     protected $description = 'Permanently remove long-trashed files and folders, and optionally orphaned ones';
@@ -107,10 +109,143 @@ class PurgeTrashedFiles extends Command
             $purged += $this->purgeOrphans($storage, $dryRun);
         }
 
+        if ($this->option('disk')) {
+            $this->sweepDisk($dryRun);
+        }
+
         $this->newLine();
         $this->info("Files purged: {$purged}   kept: {$kept}   folders purged: {$purgedFolders}");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Bytes on disk that no row points at.
+     *
+     * This is the other direction from everything else in this command, and
+     * it was missing entirely. `--orphans` sweeps orphaned *rows*; nothing
+     * ever reconciled the disk against the database, so every byte written
+     * by a path that was later rolled back, every file left behind by a
+     * `migrate:fresh`, and — before it was fixed — every QR label of every
+     * purged document simply stayed. On the installation where this was
+     * found that was 3,730 blobs and 2,852 labels, 346 MB, against a
+     * database holding sixteen files.
+     *
+     * Three things keep it from being dangerous.
+     *
+     * **It reads the whole reference set first**, from `files`,
+     * `file_versions` and `documents` including trashed rows, and refuses to
+     * delete anything if that set comes back empty — an empty set means a
+     * failed query or an unmigrated database far more often than it means an
+     * empty store, and acting on it would erase everything.
+     *
+     * **A thumbnail is referenced by its file**, not by a column, so the
+     * reference set is expanded with each file's and version's derived
+     * thumbnail path rather than matched by name.
+     *
+     * **Scratch is swept by age, not by reference**, because nothing ever
+     * points at it: anything in `tmp/` older than a day belonged to a
+     * request that ended long ago.
+     */
+    private function sweepDisk(bool $dryRun): void
+    {
+        $disk = Storage::disk(FileStorage::DISK);
+        $paths = app(FilePathFactory::class);
+        $referenced = [];
+
+        File::withTrashed()->with('versions')->chunkById(500, function ($files) use (&$referenced, $paths): void {
+            foreach ($files as $file) {
+                $referenced[(string) $file->storage_path] = true;
+                $referenced[$paths->thumbnailFor($file)] = true;
+
+                foreach ($file->versions as $version) {
+                    $referenced[(string) $version->storage_path] = true;
+                    $referenced[$paths->thumbnailForVersion($file, (int) $version->version)] = true;
+                }
+            }
+        });
+
+        // `with('file')` because a label is filed beside the bytes it labels
+        // and therefore takes the file's date, not the document's.
+        Document::withTrashed()->whereNotNull('qr_code_path')->with('file')
+            ->chunkById(500, function ($documents) use (&$referenced, $paths): void {
+                foreach ($documents as $document) {
+                    $referenced[$paths->labelFor($document)] = true;
+
+                    // A deployment that has not run `files:reorganize` yet.
+                    foreach ($paths->legacyLabelsFor($document) as $legacy) {
+                        $referenced[$legacy] = true;
+                    }
+                }
+            });
+
+        unset($referenced['']);
+
+        if ($referenced === []) {
+            $this->warn('No stored file is referenced by any row. Refusing to sweep the disk — that is far more likely to be an unmigrated database than an empty store.');
+
+            return;
+        }
+
+        $stale = now()->subDay()->getTimestamp();
+        $orphans = [];
+        $bytes = 0;
+
+        foreach ($disk->allFiles() as $path) {
+            if (isset($referenced[$path])) {
+                continue;
+            }
+
+            // Scratch answers to age instead: nothing ever points at it.
+            if (str_starts_with($path, FilePathFactory::TMP.'/') && $disk->lastModified($path) >= $stale) {
+                continue;
+            }
+
+            $orphans[] = $path;
+            $bytes += $disk->size($path);
+        }
+
+        $this->newLine();
+
+        if ($orphans === []) {
+            $this->info('No unreferenced bytes on disk.');
+
+            return;
+        }
+
+        $this->info(count($orphans).' unreferenced file(s) on disk, '.$this->readable($bytes).'.');
+
+        foreach (array_slice($orphans, 0, 10) as $path) {
+            $this->line('  · '.$path);
+        }
+
+        if (count($orphans) > 10) {
+            $this->line('  … and '.(count($orphans) - 10).' more.');
+        }
+
+        if ($dryRun) {
+            return;
+        }
+
+        foreach ($orphans as $path) {
+            $disk->delete($path);
+        }
+
+        $this->line('  ✓ removed '.$this->readable($bytes).'.');
+    }
+
+    private function readable(int $bytes): string
+    {
+        $units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        $value = (float) $bytes;
+        $unit = 0;
+
+        while ($value >= 1024 && $unit < count($units) - 1) {
+            $value /= 1024;
+            $unit++;
+        }
+
+        return round($value, $unit === 0 ? 0 : 1).' '.$units[$unit];
     }
 
     /**

@@ -276,12 +276,12 @@ class RolePermissionAcceptanceTest extends TestCase
 
         // Same permission, same document, different answers — because the
         // module grant says the capability exists and ownership says whose.
-        $this->actingAs($other)->delete("/documents/{$document->id}")
+        $this->actingAs($other)->delete("/documents/{$document->id}", $this->withdrawal())
             ->assertRedirect('/dashboard')
             ->assertSessionHas('error');
         $this->assertNotSoftDeleted($document);
 
-        $this->actingAs($uploader)->delete("/documents/{$document->id}")
+        $this->actingAs($uploader)->delete("/documents/{$document->id}", $this->withdrawal())
             ->assertRedirect('/documents');
         $this->assertSoftDeleted($document);
     }

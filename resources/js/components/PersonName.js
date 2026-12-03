@@ -49,6 +49,21 @@ export default defineComponent({
          * of a list that is entirely one thing says nothing.
          */
         mark: { type: Boolean, default: true },
+        /**
+         * Whether this account can no longer sign in.
+         *
+         * Shipped as a boolean by the listing rather than derived from a
+         * missing relation, because "no live account" and "closed account"
+         * are different facts: a row written before an account existed has
+         * no account either. Read from `person.closed` when the payload is
+         * an object.
+         *
+         * Snapshot columns are never marked with it. An audit row's
+         * `actor_name` is a fact about *then*, and "(closed account)" is a
+         * fact about *now* — stamping one onto the other is the trail
+         * changing when the org chart changes.
+         */
+        closed: { type: Boolean, default: false },
     },
     setup(props) {
         const page = usePage();
@@ -71,7 +86,11 @@ export default defineComponent({
             return String(subject.value) === String(viewer.id);
         });
 
-        return { isYou, label };
+        // Never both: the reader is signed in, so they are not a closed
+        // account, and "(You)" is the more useful of the two.
+        const isClosed = computed(() => ! isYou.value && (props.closed || props.person?.closed === true));
+
+        return { isClosed, isYou, label };
     },
     template: `
     <span class="inline-flex min-w-0 items-baseline gap-1.5">
@@ -81,6 +100,9 @@ export default defineComponent({
              every one of your own rows would read as the loudest thing on a
              page that is mostly rows. -->
         <span v-if="isYou" class="shrink-0 text-xs font-semibold text-slate-500">(You)</span>
+        <!-- The same quiet qualifier, for the same reason: the name stays
+             and the marker is added beside it. -->
+        <span v-else-if="isClosed" class="shrink-0 text-xs font-semibold text-slate-500">(closed account)</span>
     </span>
 `,
 });

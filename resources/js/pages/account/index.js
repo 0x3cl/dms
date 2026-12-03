@@ -110,7 +110,7 @@ export default defineComponent({
                     to its own endpoint, so changing a face is one click and does
                     not drag a half-corrected surname along with it.
                 -->
-                <div v-if="tab === 'profile'" class="mt-7 border-b border-slate-200 pb-7">
+                <div v-if="tab === 'profile'" data-tour="account-avatar" class="mt-7 border-b border-slate-200 pb-7">
                     <AvatarField
                         :image="user.profile_image"
                         :seed="user.avatar_seed"

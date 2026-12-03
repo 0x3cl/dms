@@ -224,7 +224,7 @@ class FileStorage
     public function putVersion(File $file, UploadedFile $upload, int $version): array
     {
         $extension = strtolower($upload->getClientOriginalExtension());
-        $path = $this->paths->forVersion($file->public_id, $version, $extension);
+        $path = $this->paths->forVersion($file, $version, $extension);
 
         $this->disk()->put($path, file_get_contents($upload->getRealPath()));
 
@@ -251,7 +251,7 @@ class FileStorage
      */
     public function copyVersionForward(File $file, FileVersion $source, int $version): array
     {
-        $path = $this->paths->forVersion($file->public_id, $version, (string) $source->extension);
+        $path = $this->paths->forVersion($file, $version, (string) $source->extension);
 
         $this->disk()->writeStream($path, $this->disk()->readStream($source->storage_path));
 

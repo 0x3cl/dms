@@ -1,6 +1,7 @@
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { computed, defineComponent, reactive, ref } from 'vue';
 import AdminShell from '../../components/AdminShell';
+import Badge from '../../components/Badge';
 import Card from '../../components/Card';
 import FileBreadcrumbs from '../../components/FileBreadcrumbs';
 import FileGrid from '../../components/FileGrid';
@@ -11,16 +12,26 @@ import IndexControls from '../../components/IndexControls';
 import FolderPickerModal from '../../components/FolderPickerModal';
 import Pagination from '../../components/Pagination';
 import SearchableSelect from '../../components/SearchableSelect';
+import UserAvatar from '../../components/UserAvatar';
 import ViewToggle from '../../components/ViewToggle';
 import usePreviewDescriptor from '../../composables/usePreviewDescriptor';
 
 /**
  * Other people's storage, for an administrator.
  *
+ * **It is one tree, rooted at the accounts.** `/accounts` lists the people as
+ * folders; opening one walks that person's real storage with the same grid,
+ * table, filters and breadcrumb every other file screen uses; the breadcrumb
+ * carries an Accounts crumb above the owner's so the way back out is in the
+ * same place at every depth. The alternative, which this replaced, was a flat
+ * list of every file in the institute — which placed nothing in a tree, so a
+ * row said a file existed and never where it sat or what sat beside it.
+ *
  * The account list is itself scoped: only users with at least one item this
- * person may actually see are offered. So the page cannot be used to enumerate
- * who has storage, let alone what is in it — the picker being empty is the
- * honest answer when nothing has been shared.
+ * person may actually see are offered, and each card's counts are that same
+ * scope. So the page cannot be used to enumerate who has storage, let alone
+ * what is in it — an empty root is the honest answer when nothing has been
+ * shared.
  *
  * Gated on `files.manage`, which is the same permission AccessResolver resolves
  * the administrator's reach by, so the screen and the rule cannot be granted
@@ -29,12 +40,16 @@ import usePreviewDescriptor from '../../composables/usePreviewDescriptor';
 export default defineComponent({
     name: 'FilesBrowse',
     components: {
-        AdminShell, Card, FileBreadcrumbs, FileGrid, FilePreviewModal, FileVersionsModal, FileTable,
-        FolderPickerModal, Head, IndexControls, Pagination, SearchableSelect, ViewToggle,
+        AdminShell, Badge, Card, FileBreadcrumbs, FileGrid, FilePreviewModal, FileVersionsModal, FileTable, Link,
+        FolderPickerModal, Head, IndexControls, Pagination, SearchableSelect, UserAvatar, ViewToggle,
     },
     props: {
         owners: { type: Array, required: true },
         owner: { type: Object, default: null },
+        /** True at the root of the tree: the accounts, not one account's files. */
+        everywhere: { type: Boolean, default: false },
+        /** The account folders, when `everywhere`. */
+        accounts: { type: Array, default: () => [] },
         files: { type: Object, default: null },
         folders: { type: Array, default: () => [] },
         folder: { type: Object, default: null },
@@ -58,15 +73,46 @@ export default defineComponent({
         const chooseOwner = (publicId) => {
             filters.owner = publicId;
             // A folder from the previous owner's tree means nothing in this
-            // one's, so it has to be cleared or the page 404s.
+            // one's, so it has to be cleared or the page 404s. The search
+            // goes with it: at the root it narrowed the people, and inside
+            // an account it narrows that account's files.
             filters.folder = '';
+            filters.search = '';
             load();
         };
 
-        const ownerOptions = computed(() => props.owners.map((owner) => ({
-            value: owner.public_id,
-            label: owner.name,
-        })));
+        const accountsHref = computed(() => `/files/browse?owner=all&view=${filters.view}`);
+        const accountHref = (account) => `/files/browse?owner=${account.public_id}&view=${filters.view}`;
+
+        const readableSize = (bytes) => {
+            if (!bytes) return '0 B';
+
+            const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+            let value = bytes;
+            let unit = 0;
+
+            while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
+
+            return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+        };
+
+        const holdingsOf = (account) => [
+            account.folders ? `${account.folders} folder${account.folders === 1 ? '' : 's'}` : null,
+            `${account.files} file${account.files === 1 ? '' : 's'}`,
+            account.bytes ? readableSize(account.bytes) : null,
+        ].filter(Boolean).join(' · ');
+
+        /*
+         * "All accounts" leads, because it is the root: it is where the
+         * screen opens and what every breadcrumb climbs back to. It is
+         * always offered, unlike the entry it replaced — the root of a tree
+         * is not a convenience that stops existing when the tree has one
+         * branch.
+         */
+        const ownerOptions = computed(() => [
+            { value: 'all', label: 'All accounts', icon: 'fa-solid fa-users' },
+            ...props.owners.map((owner) => ({ value: owner.public_id, label: owner.name, icon: 'fa-solid fa-hard-drive' })),
+        ]);
 
         const folderHref = (publicId) => `/files/browse?owner=${filters.owner}&folder=${publicId}&view=${filters.view}`;
         const streamUrl = (file) => `/files/${file.owner_public_id}/${file.public_id}`;
@@ -151,9 +197,10 @@ export default defineComponent({
 
         return {
             versioning,
-            act, chooseOwner, closePreview, confirmCopy, copyError, copyProcessing, copying, filters,
-            folderHref, load, navigatePreview, openPreview, ownerOptions, page, prefetchPreview,
-            previewFile, previewIndex, previewLoading, previewable, search, setView,
+            accountHref, accountsHref, act, chooseOwner, closePreview, confirmCopy, copyError,
+            copyProcessing, copying, filters, folderHref, holdingsOf, load, navigatePreview,
+            openPreview, ownerOptions, page, prefetchPreview, previewFile, previewIndex,
+            previewLoading, previewable, search, setView,
         };
     },
     template: `
@@ -163,12 +210,19 @@ export default defineComponent({
             <div>
                 <p class="text-xs font-bold uppercase tracking-[.18em] text-[#07559e]">Storage</p>
                 <h2 class="mt-1 text-2xl font-bold uppercase tracking-wide text-slate-900">Other people's storage</h2>
-                <p class="mt-1 text-slate-600">Only accounts that have shared something with you appear here, and only the items you are allowed to open are listed.</p>
+                <p class="mt-1 text-slate-600">Each account is a folder. Open one to walk its storage — only accounts holding something you may open appear here, and only those items are listed.</p>
             </div>
 
-            <div class="mt-7 max-w-md">
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Account</span>
+            <!-- A <span> and a <div>, never a <label>: SearchableSelect's
+                 trigger is a <button>, which is a labelable element, so a
+                 label makes it the labeled control and re-dispatches a
+                 synthetic click to it for every click inside the label —
+                 including a click on an option in the open panel, which then
+                 toggles the panel shut instead of choosing. Every other
+                 screen already wraps this component this way. -->
+            <div data-tour="browse-owner" class="mt-7 max-w-md">
+                <span class="text-sm font-semibold text-slate-700">Account</span>
+                <div class="mt-2">
                     <SearchableSelect
                         :model-value="filters.owner"
                         :options="ownerOptions"
@@ -176,21 +230,50 @@ export default defineComponent({
                         search-placeholder="Search accounts"
                         empty-text="Nobody has shared anything with you yet."
                         @update:model-value="chooseOwner" />
-                </label>
+                </div>
             </div>
 
-            <div v-if="!owner" class="mt-7 rounded-2xl border border-dashed border-slate-300 px-6 py-16 text-center">
+            <!-- Nothing at all: no account has storage this person may
+                 see. The honest answer, and not the same thing as the root
+                 being open with nobody on it. -->
+            <div v-if="!owner && !everywhere" class="mt-7 rounded-2xl border border-dashed border-slate-300 px-6 py-16 text-center">
                 <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-xl text-slate-400" aria-hidden="true"><i class="fa-solid fa-folder-open"></i></span>
-                <p class="mt-4 font-bold uppercase tracking-wide text-slate-700">Choose an account</p>
-                <p class="mt-1 text-sm text-slate-500">Pick someone above to see what they have shared with you.</p>
+                <p class="mt-4 font-bold uppercase tracking-wide text-slate-700">Nothing to browse</p>
+                <p class="mt-1 text-sm text-slate-500">No other account has storage you are allowed to open.</p>
             </div>
 
             <template v-else>
                 <div class="mt-5">
-                    <FileBreadcrumbs :root-href="'/files/browse?owner=' + filters.owner" :root-label="owner.name" :crumbs="breadcrumbs" />
+                    <!-- One breadcrumb at every depth: Accounts, then the
+                         person, then their folders. The way out of a tree
+                         must not move as you go down it. -->
+                    <FileBreadcrumbs
+                        v-if="everywhere"
+                        root-label="Accounts"
+                        root-icon="fa-solid fa-users"
+                        :root-href="accountsHref" />
+                    <FileBreadcrumbs
+                        v-else
+                        :prefix="{ label: 'Accounts', href: accountsHref, icon: 'fa-solid fa-users' }"
+                        :root-href="'/files/browse?owner=' + filters.owner"
+                        :root-label="owner.name"
+                        :crumbs="breadcrumbs" />
                 </div>
 
-                <div class="mt-5 flex flex-wrap items-center gap-3">
+                <!-- The root is people, so it is searched and not paged or
+                     re-shaped: a page size and a grid/table toggle over a
+                     dozen accounts are controls that answer nothing. -->
+                <label v-if="everywhere" class="relative mt-5 block">
+                    <span class="sr-only">Search accounts</span>
+                    <i class="fa-solid fa-magnifying-glass pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true"></i>
+                    <input
+                        v-model="filters.search"
+                        class="h-[42px] w-full rounded-lg border border-slate-300 py-0 pl-11 pr-4 outline-none focus:border-[#00aeef] focus:ring-4 focus:ring-sky-100"
+                        placeholder="Search accounts"
+                        @input="search" />
+                </label>
+
+                <div v-else class="mt-5 flex flex-wrap items-center gap-3">
                     <div class="min-w-0 flex-1">
                         <IndexControls
                             v-model:entries="filters.entries"
@@ -202,26 +285,56 @@ export default defineComponent({
                     <ViewToggle :model-value="filters.view" @update:model-value="setView" />
                 </div>
 
-                <FileGrid
-                    v-if="filters.view === 'grid'"
-                    :folders="folders"
-                    :files="files ? files.data : []"
-                    :folder-href="folderHref"
-                    :selectable="false"
-                    @act="act"
-                    @prefetch="prefetchPreview"
-                    @preview="openPreview" />
-                <FileTable
-                    v-else
-                    :folders="folders"
-                    :files="files ? files.data : []"
-                    :folder-href="folderHref"
-                    :selectable="false"
-                    @act="act"
-                    @prefetch="prefetchPreview"
-                    @preview="openPreview" />
+                <!-- An account, as a folder. The card is the folder card's
+                     skeleton — media, name, meta — with the person's own
+                     face where a folder has an icon, because at this level
+                     the thing being chosen is a person. -->
+                <template v-if="everywhere">
+                    <div v-if="accounts.length" class="mt-5 grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                        <article v-for="account in accounts" :key="account.public_id" class="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-sky-300 hover:shadow-md">
+                            <Link :href="accountHref(account)" class="flex h-32 items-center justify-center overflow-hidden bg-slate-50">
+                                <UserAvatar :name="account.name" :seed="account.avatar_seed" :image="account.profile_image" size="lg" />
+                            </Link>
+                            <div class="flex flex-1 flex-col gap-3 p-4">
+                                <Link :href="accountHref(account)" class="min-w-0 text-left">
+                                    <p class="truncate font-bold text-slate-800 group-hover:text-[#07559e]" :title="account.name">{{ account.name }}</p>
+                                    <p class="mt-1 truncate text-xs text-slate-500">{{ holdingsOf(account) }}</p>
+                                </Link>
+                                <div class="mt-auto flex min-h-7 flex-wrap items-center gap-1.5">
+                                    <Badge tone="sky"><i class="fa-solid fa-folder-open mr-1.5" aria-hidden="true"></i>Storage</Badge>
+                                    <Badge v-if="account.closed" tone="slate">Closed account</Badge>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                    <div v-else class="mt-5 rounded-2xl border border-dashed border-slate-300 px-6 py-16 text-center">
+                        <p class="font-bold uppercase tracking-wide text-slate-700">No account matches that search</p>
+                        <p class="mt-1 text-sm text-slate-500">Clear the search to see every account again.</p>
+                    </div>
+                </template>
 
-                <Pagination v-if="files" :pagination="files" @page="page" />
+                <template v-else>
+                    <FileGrid
+                        v-if="filters.view === 'grid'"
+                        :folders="folders"
+                        :files="files ? files.data : []"
+                        :folder-href="folderHref"
+                        :selectable="false"
+                        @act="act"
+                        @prefetch="prefetchPreview"
+                        @preview="openPreview" />
+                    <FileTable
+                        v-else
+                        :folders="folders"
+                        :files="files ? files.data : []"
+                        :folder-href="folderHref"
+                        :selectable="false"
+                        @act="act"
+                        @prefetch="prefetchPreview"
+                        @preview="openPreview" />
+
+                    <Pagination v-if="files" :pagination="files" @page="page" />
+                </template>
             </template>
         </Card>
 

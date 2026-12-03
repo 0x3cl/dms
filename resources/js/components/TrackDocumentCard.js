@@ -296,7 +296,7 @@ export default defineComponent({
         <!-- More room between the three, and inside each: they are a choice
              made once, read at a glance, and the old spacing packed three
              two-line cards edge to edge. -->
-        <div class="mt-6 grid gap-5 sm:grid-cols-3">
+        <div data-tour="track-methods" class="mt-6 grid gap-5 sm:grid-cols-3">
             <button
                 v-for="option in methods"
                 :key="option.key"

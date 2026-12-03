@@ -3,6 +3,8 @@ import { computed, defineComponent, reactive, ref, watch } from 'vue';
 import AdminShell from '../../components/AdminShell';
 import Card from '../../components/Card';
 import ConfirmActionModal from '../../components/ConfirmActionModal';
+import ConfirmDeleteModal from '../../components/ConfirmDeleteModal';
+import ConfirmationCodeField from '../../components/ConfirmationCodeField';
 import DocumentFilterModal from '../../components/DocumentFilterModal';
 import IndexControls from '../../components/IndexControls';
 import Pagination from '../../components/Pagination';
@@ -37,7 +39,7 @@ import PersonName from '../../components/PersonName';
  */
 export default defineComponent({
     name: 'DocumentsIndex',
-    components: { AdminShell, Card, ConfirmActionModal, DocumentFilterModal, Head, IndexControls, Link, Pagination, PersonName, RowActions, TrackDocumentCard, UserAvatar, VisibilityBadge },
+    components: { AdminShell, Card, ConfirmActionModal, ConfirmationCodeField, ConfirmDeleteModal, DocumentFilterModal, Head, IndexControls, Link, Pagination, PersonName, RowActions, TrackDocumentCard, UserAvatar, VisibilityBadge },
     props: {
         documents: { type: Object, required: true },
         types: { type: Array, default: () => [] },
@@ -146,14 +148,39 @@ export default defineComponent({
         const closeTracking = () => { tracking.value = false; };
 
         // ------------------------------------------------------------- delete
+        /*
+         * Withdrawing is confirmed against a code the server issued.
+         *
+         * It is reversible, which is normally the argument *against* a code —
+         * but the people a withdrawal affects are not on this screen: a
+         * printed label stops opening and every reader it was shared with
+         * loses it, silently. The row action also sits a few pixels from Edit,
+         * which is where a misclick lands. The server asserts the same code,
+         * so this is a gate rather than a label on a button.
+         */
         const deleting = ref(null);
+        const deleteCode = ref('');
+        const deleteCodeValid = ref(false);
+        const deleteError = ref('');
         const processing = ref(false);
         const confirmDelete = () => {
             processing.value = true;
+            deleteError.value = '';
             router.delete(`/documents/${deleting.value.id}`, {
+                data: { confirmation: deleteCode.value },
                 preserveScroll: true,
+                onError: (errors) => {
+                    // The code is spent whether or not it matched, so the
+                    // dialog stays open with a fresh one rather than leaving
+                    // the reader retyping a number that can no longer work.
+                    deleteError.value = errors.confirmation ?? 'That could not be withdrawn.';
+                    deleteCode.value = '';
+                    deleteCodeValid.value = false;
+                },
                 onFinish: () => {
                     processing.value = false;
+                },
+                onSuccess: () => {
                     deleting.value = null;
                 },
             });
@@ -168,6 +195,30 @@ export default defineComponent({
          * with, which is a change other people see. The dialog says that
          * rather than asking "are you sure".
          */
+        /*
+         * And the other way out of the trash.
+         *
+         * The same act the Trash offers, posted to the same route and
+         * confirmed by the same server-issued code — `ConfirmDeleteModal`
+         * mints it, holds it and refuses to enable the button until it is
+         * typed back. The Deleted tab is where somebody working through the
+         * register will look, and a trash you can only ever add to is a trash
+         * that fills up.
+         */
+        const purging = ref(null);
+        const purgeError = ref('');
+        const confirmPurge = (code) => {
+            processing.value = true;
+            router.post(`/documents/${purging.value.id}/purge`, { confirmation: code }, {
+                preserveScroll: true,
+                onError: (errors) => {
+                    purgeError.value = errors.confirmation ?? 'That could not be deleted.';
+                },
+                onSuccess: () => { purging.value = null; },
+                onFinish: () => { processing.value = false; },
+            });
+        };
+
         const restoring = ref(null);
         const confirmRestore = () => {
             processing.value = true;
@@ -201,7 +252,8 @@ export default defineComponent({
             ];
 
             /*
-             * A withdrawn document offers one thing: the way back.
+             * A withdrawn document offers the two answers a trashed thing
+             * has: back onto the register, or gone for good.
              *
              * Open, Copy link and the label all point at routes that apply
              * the soft-delete scope and would answer 404 — an action that
@@ -209,11 +261,18 @@ export default defineComponent({
              * concludes the document is broken rather than withdrawn. View
              * details stays, because the modal renders the row already in
              * hand and is the only way to read what is about to be restored.
+             *
+             * Delete permanently is the same act as the Trash's, posted to
+             * the same route and confirmed by the same server-issued code.
+             * It is here as well as there because the Deleted tab is where
+             * somebody working through the register will look, and a trash
+             * you can only ever add to is a trash that fills up.
              */
             if (viewingDeleted.value) {
                 return [
                     { key: 'details', label: 'View details', icon: 'fa-solid fa-circle-info' },
                     { key: 'restore', label: 'Restore', icon: 'fa-solid fa-rotate-left', tone: 'primary' },
+                    { key: 'purge', label: 'Delete permanently', icon: 'fa-solid fa-fire', tone: 'danger' },
                 ];
             }
 
@@ -331,6 +390,16 @@ export default defineComponent({
                 return;
             }
 
+            if (action.key === 'purge') {
+                purgeError.value = '';
+                // The dialog's preview request is built from `public_id`; a
+                // document has none, so the tracking code stands in. The
+                // purge itself is posted against the document's id.
+                purging.value = document;
+
+                return;
+            }
+
             if (action.key === 'details') {
                 inspecting.value = document;
 
@@ -358,7 +427,8 @@ export default defineComponent({
         };
 
         return {
-            act, activeFilters, applyFilters, closeTracking, confirmDelete, confirmRestore, deleting, restoring, viewingDeleted,
+            act, activeFilters, applyFilters, closeTracking, confirmDelete, confirmRestore, confirmPurge,
+            deleting, deleteCode, deleteCodeValid, deleteError, restoring, purging, purgeError, viewingDeleted,
             filtering, filters, formatTimestamp, load,
             accent, downloadLabel, label, labelLoading, openRow,
             openTracking, page, processing, rowActions, search, switchTab, tabs, tracking,
@@ -385,7 +455,7 @@ export default defineComponent({
                 </div>
             </div>
 
-            <div class="mt-6 flex gap-1 rounded-lg bg-slate-100 p-1">
+            <div data-tour="documents-tabs" class="mt-6 flex gap-1 rounded-lg bg-slate-100 p-1">
                 <button v-for="tab in tabs" :key="tab.key" type="button" class="flex-1 rounded-md px-4 py-2 text-xs font-bold uppercase tracking-wide transition" :class="filters.tab === tab.key ? 'bg-white text-[#07559e] shadow-sm' : 'text-slate-500 hover:text-slate-700'" @click="switchTab(tab.key)">
                     {{ tab.label }} ({{ tab.count }})
                 </button>
@@ -529,7 +599,7 @@ export default defineComponent({
                                     when there is no account left to read.
                                 -->
                                 <div class="flex items-center gap-3">
-                                    <UserAvatar :name="document.uploader_name" :image="document.user?.profile_image" :seed="document.user?.avatar_seed" />
+                                    <UserAvatar :name="document.uploader_name" :image="document.uploader?.profile_image" :seed="document.uploader?.avatar_seed" />
                                     <div class="min-w-0">
                                         <!-- The name is the row's own snapshot, so a
                                              document filed by a closed account keeps
@@ -543,7 +613,8 @@ export default defineComponent({
                                              it and a marker on each row is
                                              noise. -->
                                         <PersonName
-                                            :id="document.user?.id"
+                                            :id="document.uploader?.id"
+                                            :closed="Boolean(document.uploader?.deleted_at)"
                                             :name="document.uploader_name"
                                             :mark="filters.tab === 'all'"
                                             class="block text-sm font-semibold text-slate-800" />
@@ -666,13 +737,13 @@ export default defineComponent({
                     <div>
                         <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Uploaded by</dt>
                         <dd class="mt-1 text-sm font-semibold text-slate-800">
-                            <PersonName :id="inspecting.user?.id" :name="inspecting.user?.name ?? inspecting.uploader_name" />
+                            <PersonName :id="inspecting.uploader?.id" :name="inspecting.uploader?.name ?? inspecting.uploader_name" :closed="Boolean(inspecting.uploader?.deleted_at)" />
                         </dd>
                     </div>
                     <div>
                         <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Origin</dt>
                         <dd class="mt-1 text-sm font-semibold text-slate-800">
-                            {{ inspecting.user?.division?.name ?? '—' }}<span v-if="inspecting.user?.section?.name"> · {{ inspecting.user.section.name }}</span>
+                            {{ inspecting.uploader?.division?.name ?? '—' }}<span v-if="inspecting.uploader?.section?.name"> · {{ inspecting.uploader.section.name }}</span>
                         </dd>
                     </div>
                     <div class="sm:col-span-2">
@@ -703,12 +774,20 @@ export default defineComponent({
             :open="deleting !== null"
             :processing="processing"
             title="Withdraw this document?"
-            :message="(deleting?.title ?? 'This document') + ' comes off the register and stops opening for everybody it is shared with. Its trail stays on record, its file stays in My Files, and you can restore it from the Deleted tab.'"
-            confirm-label="Delete"
+            :message="(deleting?.title ?? 'This document') + ' comes off the register and stops opening for everybody it is shared with. Its file goes to the trash with it, its trail stays on record, and restoring it from the Deleted tab brings both back.'"
+            confirm-label="Withdraw"
+            :confirm-disabled="!deleteCodeValid"
             tone="danger"
             icon="fa-solid fa-trash"
             @close="deleting = null"
-            @confirm="confirmDelete" />
+            @confirm="confirmDelete">
+            <ConfirmationCodeField
+                v-model="deleteCode"
+                :active="deleting !== null"
+                purpose="withdraw"
+                :error="deleteError"
+                @update:valid="deleteCodeValid = $event" />
+        </ConfirmActionModal>
 
         <!--
             Confirmed like the delete it reverses, and for the same reason:
@@ -716,6 +795,25 @@ export default defineComponent({
             readable again by everybody tagged on it, under the tracking code
             already printed on paper.
         -->
+        <!--
+            Erasing a withdrawn document, confirmed against the server.
+
+            It is the same ConfirmDeleteModal the file trash uses, so
+            the one act that cannot be undone looks and behaves identically
+            wherever it is reached: the code is minted by the server, held in
+            the session and spent on use, and the button stays disabled until
+            it is typed back.
+        -->
+        <ConfirmDeleteModal
+            :open="purging !== null"
+            purpose="purge"
+            trashed
+            :items="purging ? [{ kind: 'document', public_id: purging.code, name: purging.title }] : []"
+            :processing="processing"
+            :error="purgeError"
+            @close="purging = null"
+            @confirm="confirmPurge" />
+
         <ConfirmActionModal
             :open="restoring !== null"
             :processing="processing"

@@ -147,9 +147,19 @@ class OwnershipTransferService
      */
     public function holdings(User $user): array
     {
-        $folders = Folder::query()->where('user_id', $user->id)->where('is_root', false)->count();
-        $files = File::query()->where('user_id', $user->id)->count();
-        $documents = Document::query()->where('user_id', $user->id)->count();
+        /*
+         * `withTrashed()`, as transfer() has always been.
+         *
+         * Without it an account whose every file sits in its own trash
+         * reported nothing, so the dialog offered no choice, the account
+         * was closed, and those rows ended up owned by somebody who can
+         * never sign in to restore them — the exact outcome the choice
+         * exists to prevent. A trashed file is still held; the trash is a
+         * screen, not a disposal.
+         */
+        $folders = Folder::withTrashed()->where('user_id', $user->id)->where('is_root', false)->count();
+        $files = File::withTrashed()->where('user_id', $user->id)->count();
+        $documents = Document::withTrashed()->where('user_id', $user->id)->count();
 
         return [
             'folders' => $folders,

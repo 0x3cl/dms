@@ -31,4 +31,25 @@ abstract class TestCase extends BaseTestCase
         // resolves roles against the first test's now-rolled-back rows.
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
+
+    /**
+     * A live confirmation code for an act that asserts one.
+     *
+     * Taken from the endpoint the dialog uses rather than written into the
+     * session by hand: the code is only ever valid because the server minted
+     * it under this purpose and this session, and a test that fabricated one
+     * would pass while the real pair had drifted apart.
+     *
+     * @return array{confirmation: string}
+     */
+    protected function confirmationFor(string $purpose): array
+    {
+        return ['confirmation' => $this->post('/files/confirm-code', ['purpose' => $purpose])->json('code')];
+    }
+
+    /** The code the register's Withdraw dialog makes somebody type. */
+    protected function withdrawal(): array
+    {
+        return $this->confirmationFor('withdraw');
+    }
 }

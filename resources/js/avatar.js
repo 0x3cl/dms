@@ -7,10 +7,17 @@
  * the moment it is created.
  *
  * Generated faces come from DiceBear's `voxel-art` style, framed close up
- * (`scale=1.25`, which is what DiceBear's own Close Up preset sets). The style
- * and the framing live here and nowhere else: `users.avatar_seed` stores a
- * *seed*, never a URL, so changing either is a change to this file rather than
- * a rewrite of every row.
+ * (`scale=1.25`, which is what DiceBear's own Close Up preset sets), and drawn
+ * in one of two skin tones. The style, the framing and the palette live here
+ * and nowhere else: `users.avatar_seed` stores a *seed*, never a URL, so
+ * changing any of them is a change to this file rather than a rewrite of every
+ * row.
+ *
+ * **Two skin tones, not the style's whole palette.** Left to itself the style
+ * draws a face in any of its colours, which produced green and lilac staff in
+ * a directory of real people — a face nobody recognises as a face is worse
+ * than initials. The seed still decides which of the two a person gets, so an
+ * avatar is as stable and as distinguishable as it was.
  *
  * Two things to know before touching it.
  *
@@ -20,18 +27,29 @@
  * account gets a new face, which is exactly why the picker stores a seed
  * instead of relying on the name.
  *
- * **It is a third-party request, so it must be allowed to fail.** The image is
- * fetched by the browser from DiceBear, which can be blocked, offline or slow.
- * `UserAvatar` renders initials on error, so an avatar never becomes an empty
- * box — and nothing but the seed is ever sent, which is a name at worst and
- * never an identifier anyone could look an account up by.
+ * **The drawing is fetched from this server, not from DiceBear.** It used to
+ * be the browser's own request, once per face per page view, which on a list
+ * of thirty staff was thirty cross-origin requests queued behind one host —
+ * a visible stagger on a good line, and thirty requests hanging until they
+ * time out on an office LAN with no route out. A face is a pure function of a
+ * seed, so asking repeatedly was re-asking a question already answered:
+ * `AvatarController` resolves a seed once, keeps the drawing, and serves it
+ * with a year of cache headers. The style, the framing and the palette are
+ * stated there as well as here, because that is where the drawing is now
+ * obtained — change one and change the other.
+ *
+ * It is still allowed to fail: `UserAvatar` shows initials behind every image
+ * so a slow or broken one is never an empty circle, and the server draws
+ * initials of its own when it cannot reach DiceBear at all.
  */
 
-/** DiceBear's HTTP API. The major version is pinned: `voxel-art` is 10.x only. */
-const DICEBEAR = 'https://api.dicebear.com/10.x/voxel-art/svg';
-
-/** DiceBear's Close Up preset for this style, which is a scale and nothing else. */
-const CLOSE_UP_SCALE = '1.25';
+/**
+ * Our own endpoint, which resolves and caches the drawing.
+ *
+ * A path rather than DiceBear's URL, so a face is same-origin, cacheable by
+ * the browser and reachable on an installation with no internet.
+ */
+const AVATARS = '/avatars/face.svg';
 
 /** The seed an account's generated avatar is drawn from. */
 export function avatarSeed(person) {
@@ -44,11 +62,16 @@ export function avatarSeed(person) {
     return (person?.name ?? '').trim() || 'DocTrack';
 }
 
-/** The URL of a generated avatar for this seed. */
+/**
+ * The URL of a generated avatar for this seed.
+ *
+ * The seed is the only parameter. The scale and the palette moved to the
+ * server with the fetch — a face is addressed by what makes it that face, so
+ * two pages cannot ask for the same person at different framings and get two
+ * cache entries.
+ */
 export function generatedAvatarUrl(seed) {
-    const params = new URLSearchParams({ seed, scale: CLOSE_UP_SCALE });
-
-    return `${DICEBEAR}?${params.toString()}`;
+    return `${AVATARS}?${new URLSearchParams({ seed }).toString()}`;
 }
 
 /**

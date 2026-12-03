@@ -7,6 +7,7 @@ use App\Models\Section;
 use App\Models\User;
 use App\Services\Files\FileStorage;
 use App\Services\Files\FolderService;
+use App\Services\Files\OwnershipTransferService;
 use App\Support\Roles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -398,6 +399,39 @@ class UserManagementTest extends TestCase
         $this->assertNotNull($file);
         $this->assertSame($leaver->id, $file->user_id);
         $this->assertNull($file->deleted_at);
+    }
+
+    /**
+     * A trashed file is still held, and the trash is a screen rather than
+     * a disposal.
+     *
+     * `holdings()` counted live rows only while `transfer()` moved trashed
+     * ones too, so an account whose every file sat in its own trash
+     * reported nothing: the dialog offered no choice, the account was
+     * closed, and those rows ended up owned by somebody who can never sign
+     * in to restore them — the exact outcome the choice exists to prevent.
+     */
+    public function test_an_accounts_trashed_files_still_count_as_held(): void
+    {
+        $leaver = User::factory()->create();
+        $file = $this->fileFor($leaver);
+        $file->delete();
+
+        $holdings = app(OwnershipTransferService::class)->holdings($leaver);
+
+        $this->assertGreaterThan(0, $holdings['total'], 'A trashed file is still held by the account.');
+    }
+
+    public function test_closing_an_account_whose_files_are_all_trashed_still_demands_a_choice(): void
+    {
+        $leaver = User::factory()->create();
+        $this->fileFor($leaver)->delete();
+
+        $this->actingAs($this->admin())
+            ->delete("/users/{$leaver->id}")
+            ->assertSessionHas('error');
+
+        $this->assertNotSoftDeleted($leaver);
     }
 
     public function test_browse_storage_still_lists_a_closed_account_that_kept_its_files(): void

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\DocumentFiling;
 use App\Enums\DocumentVisibility;
 use App\Enums\FileAbility;
 use App\Enums\FileCategory;
@@ -54,6 +55,16 @@ class FileManagerController extends Controller
     private const ACCESS_FILTERS = ['all', 'mine', 'shared'];
 
     private const KIND_FILTERS = ['all', 'file', 'folder'];
+
+    /**
+     * The owner picker's "every account" entry.
+     *
+     * A sentinel in the same parameter rather than a second one, because
+     * "whose storage am I looking at" has one answer and `?owner=all&owner=x`
+     * is a question with two. It cannot collide with a real account: a
+     * `public_id` is 26 characters.
+     */
+    public const EVERY_OWNER = 'all';
 
     /**
      * Share rows already looked up while building a page of payloads.
@@ -152,11 +163,24 @@ class FileManagerController extends Controller
         $ownerPublicId = $request->string('owner')->toString();
 
         $owners = $this->browsableOwners($user);
-        $owner = $ownerPublicId !== ''
+
+        /*
+         * No account named is the **root**, not an empty screen.
+         *
+         * `/accounts` — the list of people, each as a folder — is where this
+         * screen starts, so arriving with no query string lands somewhere
+         * navigable rather than on a prompt to use a control above it. The
+         * sentinel is still accepted so that a link back from inside an
+         * account's tree says plainly where it goes.
+         */
+        $everywhere = ($ownerPublicId === '' || $ownerPublicId === self::EVERY_OWNER)
+            && $owners->isNotEmpty();
+        $owner = ! $everywhere && $ownerPublicId !== ''
             ? $owners->firstWhere('public_id', $ownerPublicId)
             : null;
 
         $folder = null;
+        $accounts = [];
         $listing = [
             'files' => null,
             'folders' => collect(),
@@ -165,7 +189,9 @@ class FileManagerController extends Controller
             'owners' => collect(),
         ];
 
-        if ($owner) {
+        if ($everywhere) {
+            $accounts = $this->accountFolders($request, $user);
+        } elseif ($owner) {
             // `withTrashed()`, because a closed account's storage is still
             // there and this screen is the only way left to reach it.
             $target = User::withTrashed()->where('public_id', $owner['public_id'])->firstOrFail();
@@ -177,6 +203,8 @@ class FileManagerController extends Controller
             ...$listing,
             'owners' => $owners->values(),
             'owner' => $owner,
+            'everywhere' => $everywhere,
+            'accounts' => $accounts,
             'breadcrumbs' => $folder ? $this->breadcrumbs($folder) : [],
             'folder' => $folder ? $this->folderPayload($folder, $user) : null,
         ]);
@@ -217,6 +245,10 @@ class FileManagerController extends Controller
 
         $files = File::onlyTrashed()
             ->where('user_id', $user->id)
+            // `withTrashed()`, because the document on a trashed file is
+            // trashed too — the two go together — so the default relation
+            // would hide exactly the row this one is paired with.
+            ->with(['document' => fn ($query) => $query->withTrashed()])
             ->matching($search)
             ->when(
                 $folder,
@@ -233,7 +265,38 @@ class FileManagerController extends Controller
                         ->selectRaw('1')
                         ->from('folders')
                         ->whereColumn('folders.id', 'files.folder_id')
-                        ->whereColumn('folders.deleted_batch', 'files.deleted_batch')),
+                        ->whereColumn('folders.deleted_batch', 'files.deleted_batch'))
+                    /*
+                     * And not the bytes under a document withdrawn by the
+                     * same delete.
+                     *
+                     * Deleting either half trashes both, so without this one
+                     * delete is two cards on one screen — "sdsd" and the PDF
+                     * underneath it — which reads as two things deleted and
+                     * two things to put back. It is one. The **document** is
+                     * the row, because a deliberately filed document is what
+                     * somebody filed and what they will look for; restoring
+                     * it brings the file with it, and the row says so.
+                     *
+                     * Both modules still see the delete — the Trash lists it
+                     * as a document and the register's Deleted tab lists it
+                     * as a document — which is what "visible from both sides"
+                     * means. It does not mean the same delete counted twice
+                     * on one screen.
+                     *
+                     * Only a *deliberate* filing. Every uploaded file carries
+                     * an automatic jacket now, so the unnarrowed test would
+                     * replace the whole file trash with a list of document
+                     * titles; there the file is the row and the jacket goes
+                     * quietly with it.
+                     */
+                    ->whereNotExists(fn ($sub) => $sub
+                        ->selectRaw('1')
+                        ->from('documents')
+                        ->whereColumn('documents.file_id', 'files.id')
+                        ->whereColumn('documents.deleted_batch', 'files.deleted_batch')
+                        ->whereNotNull('documents.deleted_at')
+                        ->where('documents.filed', DocumentFiling::Deliberate->value)),
             );
 
         $remnants = $this->partlyRestoredFolders($user);
@@ -283,6 +346,23 @@ class FileManagerController extends Controller
         $documents = $folder === null
             ? Document::query()
                 ->withdrawnBy($user->id)
+                /*
+                 * Deliberate filings only.
+                 *
+                 * One delete is one row. The document is it: its file is
+                 * withheld from the list above, because a card for the
+                 * register entry and a card for the bytes underneath it read
+                 * as two deletes and two things to put back. Restoring this
+                 * row brings the file with it, and erasing it unlinks the
+                 * bytes, so the pair never comes apart.
+                 *
+                 * An automatic jacket is the one thing kept out. Every
+                 * uploaded file now carries one, so listing those would put a
+                 * document row beside every file in the trash and say nothing
+                 * by it; the jacket goes quietly with its file, and the
+                 * register's own Deleted tab is where it is accounted for.
+                 */
+                ->where('filed', DocumentFiling::Deliberate->value)
                 ->matching($search)
                 ->orderByDesc('deleted_at')
                 ->limit(50)
@@ -295,6 +375,21 @@ class FileManagerController extends Controller
                     'visibility' => $document->visibility->value,
                     'deleted_at' => $document->deleted_at?->toIso8601String(),
                     'file_name' => $document->file_name,
+                    /*
+                     * The file's type, so the row draws the icon of the thing
+                     * that was actually deleted.
+                     *
+                     * It showed a grey broken-file glyph, which is a picture
+                     * of "something is missing" — and nothing is: the file is
+                     * in the trash with this row and comes back with it. The
+                     * PDF somebody deleted should look like the PDF they
+                     * deleted.
+                     *
+                     * `withTrashed()`, because the file went to the trash
+                     * with the document and the default relation would hide
+                     * exactly the row being described.
+                     */
+                    'file_mime' => $document->file()->withTrashed()->value('mime_type'),
                     /*
                      * Per row, like every other `can` in this module, rather
                      * than once for the screen: the rows are rendered by the
@@ -338,6 +433,89 @@ class FileManagerController extends Controller
                 'restoreDocuments' => $user->can('documents.delete'),
             ],
         ]);
+    }
+
+    /**
+     * The accounts themselves, as folders — the root of this screen.
+     *
+     * Browse Storage answers "what is in this person's storage", one person
+     * at a time, which is the right question when you already know whose
+     * filing you are looking at. What it had no answer for was the step
+     * before that one, so the screen opened on a prompt to use a control
+     * above it.
+     *
+     * The first version of this answered it with every file in the institute
+     * in one flat list, and that was the wrong shape twice over. It placed
+     * nothing in a tree, so a row told you a file existed and not where it
+     * sat or what sat beside it; and it was a second kind of listing on a
+     * screen whose whole vocabulary is folders, files and a breadcrumb. An
+     * account **is** a container of exactly that sort. So the root lists
+     * people as folders, opening one walks that person's real tree with the
+     * machinery that already exists, and the breadcrumb says where you are
+     * all the way up.
+     *
+     * Two things about it are the same rules as everywhere else here. The
+     * counts are `scopeVisible()`, so a card states what this viewer may
+     * actually open rather than what the account holds — a count is a
+     * disclosure about a folder, which is why `files.delete-preview`
+     * resolves its subjects too. And the viewer's own storage is left out,
+     * exactly as the owner picker has always left it out: this screen is the
+     * read across *other* people's filing, and My Files is where their own
+     * lives.
+     *
+     * Search narrows the people, because at this level the people are the
+     * list. Inside an account it narrows that account's files, unchanged.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function accountFolders(Request $request, User $user): array
+    {
+        $search = trim($request->string('search')->toString());
+
+        $files = $this->access->scopeVisible(File::query(), $user)
+            ->whereNotNull('user_id')
+            ->where('user_id', '!=', $user->id)
+            ->selectRaw('user_id, count(*) as items, coalesce(sum(size_bytes), 0) as bytes')
+            ->groupBy('user_id')
+            ->get()
+            ->keyBy('user_id');
+
+        /*
+         * Roots excluded. Every account has one, it is named `root-{id}`,
+         * nobody sees it, and counting it would report "1 folder" against an
+         * account whose storage is a flat list of files.
+         */
+        $folders = $this->access->scopeVisible(Folder::query(), $user)
+            ->whereNotNull('user_id')
+            ->where('user_id', '!=', $user->id)
+            ->where('is_root', false)
+            ->selectRaw('user_id, count(*) as items')
+            ->groupBy('user_id')
+            ->get()
+            ->keyBy('user_id');
+
+        $ids = $files->keys()->merge($folders->keys())->unique();
+
+        // `withTrashed()` for the reason `browsableOwners()` states: a closed
+        // account's storage is still there, and this is the one screen left
+        // that can reach it.
+        return User::withTrashed()
+            ->whereKey($ids)
+            ->when($search !== '', fn (Builder $query) => $query->where('name', 'like', '%'.$search.'%'))
+            ->orderBy('name')
+            ->get(['id', 'public_id', 'name', 'profile_image', 'avatar_seed', 'deleted_at'])
+            ->map(fn (User $owner): array => [
+                'public_id' => $owner->public_id,
+                'name' => $owner->name,
+                'closed' => $owner->trashed(),
+                'profile_image' => $owner->profile_image,
+                'avatar_seed' => $owner->avatar_seed,
+                'files' => (int) ($files[$owner->id]->items ?? 0),
+                'folders' => (int) ($folders[$owner->id]->items ?? 0),
+                'bytes' => (int) ($files[$owner->id]->bytes ?? 0),
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -472,11 +650,7 @@ class FileManagerController extends Controller
             ->get(['id', 'public_id', 'name', 'deleted_at'])
             ->map(fn (User $owner) => [
                 'public_id' => $owner->public_id,
-                'name' => match (true) {
-                    $owner->id === $user->id => 'Me',
-                    $owner->trashed() => $owner->name.' (closed account)',
-                    default => $owner->name,
-                },
+                'name' => $owner->id === $user->id ? 'Me' : $owner->displayName(),
             ])
             ->values();
     }
@@ -689,7 +863,7 @@ class FileManagerController extends Controller
             ->get(['id', 'public_id', 'name', 'deleted_at'])
             ->map(fn (User $owner) => [
                 'public_id' => $owner->public_id,
-                'name' => $owner->trashed() ? $owner->name.' (closed account)' : $owner->name,
+                'name' => $owner->displayName(),
             ]);
     }
 
@@ -950,6 +1124,22 @@ class FileManagerController extends Controller
             'deleted_at' => $file->deleted_at,
             'created_at' => $file->created_at,
             'updated_at' => $file->updated_at,
+            /*
+             * The document this row is the other side of.
+             *
+             * A deliberately filed document is listed here too, and acting on
+             * either row acts on both — so the row has to say which document
+             * it is paired with, or erasing "a file" silently erases a
+             * register entry somebody printed a code for. Narrowed to
+             * deliberate filings for the same reason the document list is:
+             * the automatic jacket on every upload is not something anybody
+             * filed, and naming one on every row says nothing.
+             */
+            'tracked_code' => $file->relationLoaded('document')
+                && $file->document
+                && $file->document->filed->governsItsFile()
+                ? $file->document->code
+                : null,
             ...$this->restoreTarget(Folder::withTrashed()->find($file->folder_id)),
             'can' => $this->trashAbilities($file, $user),
         ];

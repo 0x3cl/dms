@@ -3,7 +3,7 @@ import { computed, defineComponent, reactive, ref } from 'vue';
 import AdminShell from '../../components/AdminShell';
 import Badge from '../../components/Badge';
 import Card from '../../components/Card';
-import ConfirmActionModal from '../../components/ConfirmActionModal';
+import ConfirmDependencyModal from '../../components/ConfirmDependencyModal';
 import IndexControls from '../../components/IndexControls';
 import Pagination from '../../components/Pagination';
 import RowActions from '../../components/RowActions';
@@ -23,7 +23,7 @@ import RowActions from '../../components/RowActions';
  */
 export default defineComponent({
     name: 'DocumentTypeGroupTypes',
-    components: { AdminShell, Badge, Card, ConfirmActionModal, Head, IndexControls, Link, Pagination, RowActions },
+    components: { AdminShell, Badge, Card, ConfirmDependencyModal, Head, IndexControls, Link, Pagination, RowActions },
     props: {
         group: { type: Object, required: true },
         types: { type: Object, required: true },
@@ -163,20 +163,22 @@ export default defineComponent({
             <Pagination :pagination="types" @page="page" />
         </Card>
 
-        <ConfirmActionModal
+        <!-- Advisory, never blocking: a type in use stays deletable, and
+             what the breakdown adds is what becomes of what is filed
+             under it. -->
+        <ConfirmDependencyModal
             :open="deleting !== null"
             :processing="processing"
+            :subject="deleting"
+            :endpoint="deleting ? '/document-types/' + deleting.id + '/dependencies' : ''"
+            noun="document type"
             title="Delete this document type?"
-            :message="deleting?.documents_count
-                ? 'The ' + deleting.documents_count + ' document(s) already filed as ' + deleting.name + ' are not affected — they keep this type and stay in the register under it. Only the upload form loses the option.'
-                : 'Nothing has been filed under ' + (deleting?.name ?? '') + ' yet.'"
+            :message="'Deleting ' + (deleting?.name ?? '') + ' takes it off the upload form.'"
             confirm-label="Delete type"
-            tone="danger"
-            icon="fa-solid fa-trash"
             @close="deleting = null"
             @confirm="confirmDelete">
-            <p class="text-left text-sm text-slate-600">You can restore it afterwards from the Deleted filter.</p>
-        </ConfirmActionModal>
+            <p class="mt-4 text-left text-sm text-slate-600">You can restore it afterwards from the Deleted filter.</p>
+        </ConfirmDependencyModal>
     </AdminShell>
 `,
 });

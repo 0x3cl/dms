@@ -4,7 +4,7 @@ import ActionMenu from './ActionMenu';
 import Badge from './Badge';
 import FileIcon from './FileIcon';
 import { formatTimestamp } from '../utils/format-date';
-import { accessBadge, readableSize, rowActions } from '../utils/file-rows';
+import { accessBadge, documentTitleOf, readableSize, rowActions, rowHeading } from '../utils/file-rows';
 
 /**
  * The table view.
@@ -59,7 +59,31 @@ export default defineComponent({
         const isSelected = (publicId) => props.selected.includes(publicId);
         const act = (item, kind, action) => emit('act', { item, kind, action: action.key });
 
-        return { accessBadge, act, actionsFor, formatTimestamp, headerIcon, isSelected, readableSize };
+        /*
+         * The two answers a trashed thing has, for a document row.
+         *
+         * Everything else in this list offers Restore and Delete permanently;
+         * a withdrawn document offered only the first, which made it the one
+         * row in the trash that could never be emptied — and its file is
+         * withheld from the list above while the two are paired, so there was
+         * no other row to erase it through either.
+         */
+        const documentActions = (document) => [
+            {
+                key: 'restore',
+                label: 'Restore',
+                icon: 'fa-solid fa-rotate-left',
+                hint: 'Back onto the register under ' + document.code,
+            },
+            {
+                key: 'purge',
+                label: 'Delete permanently',
+                icon: 'fa-solid fa-fire',
+                tone: 'danger',
+            },
+        ];
+
+        return { documentActions, documentTitleOf, accessBadge, act, actionsFor, formatTimestamp, headerIcon, isSelected, readableSize, rowHeading };
     },
     template: `
     <div class="mt-6 overflow-x-auto">
@@ -136,9 +160,16 @@ export default defineComponent({
                         <div class="flex items-start gap-3">
                             <FileIcon :mime-type="file.mime_type" size="sm" class="mt-0.5 shrink-0" />
                             <div class="min-w-0">
-                                <button type="button" class="block max-w-full truncate text-left font-bold text-slate-800 hover:text-[#07559e] disabled:text-slate-800 disabled:hover:text-slate-800" :disabled="mode === 'trash'" @click="$emit('preview', file)" @mouseenter="$emit('prefetch', file)" @focus="$emit('prefetch', file)">
-                                    {{ file.display_name || file.name }}
+                                <!-- A filed document is called what somebody
+                                     typed for it, not what a scanner named
+                                     the bytes; the filename follows in small
+                                     type. See documentTitleOf(). -->
+                                <button type="button" class="block max-w-full truncate text-left font-bold text-slate-800 hover:text-[#07559e] disabled:text-slate-800 disabled:hover:text-slate-800" :disabled="mode === 'trash'" :title="rowHeading(file)" @click="$emit('preview', file)" @mouseenter="$emit('prefetch', file)" @focus="$emit('prefetch', file)">
+                                    {{ rowHeading(file) }}
                                 </button>
+                                <p v-if="documentTitleOf(file)" class="mt-1 max-w-full truncate text-xs text-slate-500" :title="file.display_name || file.name">
+                                    <i class="fa-solid fa-paperclip mr-1 text-slate-400" aria-hidden="true"></i>{{ file.display_name || file.name }}
+                                </p>
                                 <!-- A tracked file is a document; this is the way to
                                      its trail, which it previously had none of. -->
                                 <Link v-if="file.tracked" :href="file.tracked.url" class="mt-1 inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#07559e] hover:text-[#043d78]" :title="'Tracked as ' + file.tracked.code">
@@ -162,17 +193,21 @@ export default defineComponent({
                     </td>
                 </tr>
                 <!--
-                    A withdrawn document: no folder, no size, and the only way
-                    back is the register. The columns say so rather than being
-                    left blank, because an empty cell reads as missing data.
+                    A withdrawn document: no folder, and the only way back is
+                    the register. The columns say so rather than being left
+                    blank, because an empty cell reads as missing data — and
+                    where a file gives its size, this names the file that
+                    came to the trash with it and goes back with it.
+
+                    It draws that file's own icon rather than a grey
+                    broken-file glyph, which is a picture of "something is
+                    missing" when nothing is.
                 -->
                 <tr v-for="document in documents" :key="'document-' + document.id" class="border-b border-slate-100 hover:bg-sky-50/50">
                     <td v-if="selectable" class="px-4 py-4"></td>
                     <td class="px-4 py-4">
                         <div class="flex items-start gap-3">
-                            <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500">
-                                <i class="fa-solid fa-file-circle-xmark" aria-hidden="true"></i>
-                            </span>
+                            <FileIcon :mime-type="document.file_mime || ''" size="sm" class="mt-0.5 shrink-0" />
                             <div class="min-w-0">
                                 <p class="block max-w-[300px] truncate font-bold text-slate-800" :title="document.title">{{ document.title }}</p>
                                 <p class="mt-1 font-mono text-xs font-semibold text-slate-500">{{ document.code }}</p>
@@ -181,16 +216,22 @@ export default defineComponent({
                     </td>
                     <td class="px-4 py-4"><span class="text-sm text-slate-600">The register</span></td>
                     <td class="px-4 py-4 text-slate-600">Me</td>
-                    <!-- Withdrawing a document never deleted its file, and
-                         this is where somebody deciding whether to restore it
-                         needs to be told so. -->
-                    <td class="px-4 py-4 text-xs text-slate-400">File kept</td>
+                    <!-- The file it was filed on, where a file gives its
+                         size. It came here with the document and goes back
+                         with it, so it has no row of its own: one delete is
+                         one thing to put back. -->
+                    <td class="px-4 py-4 text-sm text-slate-600">
+                        <span v-if="document.file_name" class="block max-w-[220px] truncate" :title="document.file_name">
+                            <i class="fa-solid fa-paperclip mr-1 text-slate-400" aria-hidden="true"></i>{{ document.file_name }}
+                        </span>
+                        <span v-else class="text-slate-400">File included</span>
+                    </td>
                     <td class="px-4 py-4 text-slate-600">{{ formatTimestamp(document.deleted_at) }}</td>
                     <td class="whitespace-nowrap px-4 py-4 text-right">
                         <ActionMenu
                             v-if="document.can_restore"
-                            :items="[{ key: 'restore', label: 'Restore', icon: 'fa-solid fa-rotate-left', hint: 'Back onto the register under ' + document.code }]"
-                            @select="$emit('act', { item: document, kind: 'document', action: 'restore' })" />
+                            :items="documentActions(document)"
+                            @select="(entry) => $emit('act', { item: document, kind: 'document', action: entry.key })" />
                     </td>
                 </tr>
                 <tr v-if="folders.length === 0 && files.length === 0 && documents.length === 0">

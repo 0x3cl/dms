@@ -42,7 +42,7 @@ export default defineComponent({
     <AdminShell active="dashboard" title="Dashboard">
         <div class="space-y-5">
             <!-- Quick actions -->
-            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div data-tour="dashboard-actions" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <Link href="/documents/upload" class="group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
                     <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-lg text-[#07559e]"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i></span>
                     <span class="min-w-0 flex-1">
@@ -73,7 +73,7 @@ export default defineComponent({
             </div>
 
             <!-- KPI strip -->
-            <div class="grid divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm sm:grid-cols-2 xl:grid-cols-4 xl:divide-x xl:divide-y-0">
+            <div data-tour="dashboard-tiles" class="grid divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm sm:grid-cols-2 xl:grid-cols-4 xl:divide-x xl:divide-y-0">
                 <div v-for="tile in tiles" :key="tile.key" class="flex items-center gap-4 p-5">
                     <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg" :class="tile.tone"><i :class="tile.icon" aria-hidden="true"></i></span>
                     <span>

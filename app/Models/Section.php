@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Deletion\DeclaresDependents;
+use App\Support\Deletion\Dependent;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -17,7 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * existed the same section could be created twice under one division, which
  * quietly split that office's staff and audit rows between two rows.
  */
-class Section extends Model
+class Section extends Model implements DeclaresDependents
 {
     use HasFactory, SoftDeletes;
 
@@ -50,5 +52,34 @@ class Section extends Model
                 ->where('name', 'like', "%{$term}%")
                 ->orWhere('code', 'like', "%{$term}%")
         ));
+    }
+
+    /**
+     * What still uses this section.
+     *
+     * Staff block: `users.section_id` nulls, so deleting a section people
+     * are recorded in would quietly empty that column for all of them. The
+     * section's own division is its parent, not its dependent.
+     *
+     * The audit tables are deliberately absent, for the reason given on
+     * Division::dependents(): history is not a dependency.
+     */
+    public function dependents(): array
+    {
+        return [
+            new Dependent('Staff accounts', fn () => $this->users()),
+            new Dependent(
+                'File and folder shares to this section',
+                fn () => ItemShare::query()->where('section_id', $this->getKey()),
+                blocking: false,
+                consequence: 'These grants end with the section. No file or folder is deleted.',
+                nameColumn: 'shareable_type',
+            ),
+        ];
+    }
+
+    public function dependencyNoun(): string
+    {
+        return 'section';
     }
 }
