@@ -438,11 +438,17 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/files/trash', [FileManagerController::class, 'trash'])->name('files.trash');
     });
     /*
-     * Browse Storage: other people's. Gated on `files.manage`, which is the one
-     * name for "the reach across everyone else's storage" — it is what
-     * AccessResolver already resolves that reach by, so the screen and the rule
-     * cannot be granted apart. `files-browse.read` was a second name for the
-     * same thing and has been retired.
+     * Browse Storage: every account's, the viewer's own included. Gated on
+     * `files.manage`, which is the one name for "the reach across everyone
+     * else's storage" — it is what AccessResolver already resolves that reach
+     * by, so the screen and the rule cannot be granted apart.
+     * `files-browse.read` was a second name for the same thing and has been
+     * retired.
+     *
+     * The grant is still about other people: a person needs none of it to read
+     * their own storage, and the ownership clause answers their own tree here
+     * exactly as it does on My Files. What the permission buys is the other
+     * accounts, which is why it did not change when their own card was added.
      *
      * There is no `/files/shared` any more: what has been shared with this
      * person is a filter on My Files, listed by the same rule as everything

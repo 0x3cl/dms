@@ -168,7 +168,7 @@ const trash = {
 
 const browse = {
     key: 'files-browse',
-    label: 'Read across other people’s storage',
+    label: 'Read across all storage',
     hint: 'For administrators — what it does and does not show',
     module: 'Storage',
     icon: 'fa-solid fa-magnifying-glass',
@@ -180,15 +180,15 @@ const browse = {
             steps: [
                 {
                     popover: {
-                        title: 'Somebody else’s storage',
-                        description: 'The administrator’s read across the file manager. It is one screen rather than a second file manager: you are looking at what an account holds, by the same rule that decides every other read.',
+                        title: 'Every storage you may open',
+                        description: 'The administrator’s read across the file manager, your own account among the folders. It is one screen rather than a second file manager: you are looking at what an account holds, by the same rule that decides every other read. My Files is still where you create, move and delete — this screen reads.',
                     },
                 },
                 {
                     element: '[data-tour="browse-owner"]',
                     popover: {
                         title: 'Choose the account',
-                        description: 'The screen opens on the accounts, each one a folder: open it to walk that person’s storage, and use the Accounts crumb to come back out. Closed accounts are folders here too, and labelled as closed — their owner cannot sign in any more, so this screen is the only way to reach what they still hold.',
+                        description: 'The screen opens on the accounts, each one a folder: open it to walk that person’s storage, and use the Accounts crumb to come back out. Yours is first and badged, because a search that quietly skipped one account would prove nothing when it found nothing. Closed accounts are folders here too, and labelled as closed — their owner cannot sign in any more, so this screen is the only way to reach what they still hold.',
                     },
                     fallback: {
                         title: 'Choose the account',
@@ -204,7 +204,7 @@ const browse = {
                 {
                     popover: {
                         title: 'And every look is recorded',
-                        description: 'Previewing or downloading from here writes to the activity trail under your name, with the office you sit in, exactly as it would in your own storage. An administrator’s read is not a quiet one.',
+                        description: 'Previewing or downloading from here writes to the activity trail under your name, with the office you sit in, exactly as it would in your own storage — which is also one of the folders. An administrator’s read is not a quiet one.',
                     },
                 },
             ],

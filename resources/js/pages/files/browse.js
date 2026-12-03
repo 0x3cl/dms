@@ -17,7 +17,7 @@ import ViewToggle from '../../components/ViewToggle';
 import usePreviewDescriptor from '../../composables/usePreviewDescriptor';
 
 /**
- * Other people's storage, for an administrator.
+ * All storage, for an administrator — their own account included.
  *
  * **It is one tree, rooted at the accounts.** `/accounts` lists the people as
  * folders; opening one walks that person's real storage with the same grid,
@@ -27,11 +27,25 @@ import usePreviewDescriptor from '../../composables/usePreviewDescriptor';
  * list of every file in the institute — which placed nothing in a tree, so a
  * row said a file existed and never where it sat or what sat beside it.
  *
- * The account list is itself scoped: only users with at least one item this
+ * **The viewer's own account is one of the cards, first and badged.** It was
+ * left out, on the reasoning that this screen is the read across *other*
+ * people's filing and My Files is where their own lives. The second half of
+ * that is still true and the first half made the screen worse: somebody
+ * looking for a file knows the file and not whose it is, so a list that
+ * silently omitted exactly one account meant a search that found nothing
+ * proved nothing. Their card is also the one listed unconditionally, holdings
+ * or none, because an empty card is a true statement about your own storage
+ * where it would be a disclosure about somebody else's.
+ *
+ * What stays with My Files is **acting**: creating, uploading, moving,
+ * renaming, sharing and deleting. This screen reads — preview, download,
+ * version history, take a copy — on their own tree exactly as on anyone's, so
+ * the row actions do not change meaning when the account does.
+ *
+ * The account list is otherwise scoped: only users with at least one item this
  * person may actually see are offered, and each card's counts are that same
  * scope. So the page cannot be used to enumerate who has storage, let alone
- * what is in it — an empty root is the honest answer when nothing has been
- * shared.
+ * what is in it.
  *
  * Gated on `files.manage`, which is the same permission AccessResolver resolves
  * the administrator's reach by, so the screen and the rule cannot be granted
@@ -111,7 +125,14 @@ export default defineComponent({
          */
         const ownerOptions = computed(() => [
             { value: 'all', label: 'All accounts', icon: 'fa-solid fa-users' },
-            ...props.owners.map((owner) => ({ value: owner.public_id, label: owner.name, icon: 'fa-solid fa-hard-drive' })),
+            ...props.owners.map((owner) => ({
+                value: owner.public_id,
+                // Marked rather than renamed to "Me": the name is what
+                // somebody types to search for it, and a row that answers to
+                // only one of its two names is a row they cannot find.
+                label: owner.you ? `${owner.name} (You)` : owner.name,
+                icon: owner.you ? 'fa-solid fa-user' : 'fa-solid fa-hard-drive',
+            })),
         ]);
 
         const folderHref = (publicId) => `/files/browse?owner=${filters.owner}&folder=${publicId}&view=${filters.view}`;
@@ -209,8 +230,8 @@ export default defineComponent({
         <Card>
             <div>
                 <p class="text-xs font-bold uppercase tracking-[.18em] text-[#07559e]">Storage</p>
-                <h2 class="mt-1 text-2xl font-bold uppercase tracking-wide text-slate-900">Other people's storage</h2>
-                <p class="mt-1 text-slate-600">Each account is a folder. Open one to walk its storage — only accounts holding something you may open appear here, and only those items are listed.</p>
+                <h2 class="mt-1 text-2xl font-bold uppercase tracking-wide text-slate-900">All storage</h2>
+                <p class="mt-1 text-slate-600">Every account is a folder, yours among them. Open one to walk its storage — only accounts holding something you may open appear here, and only those items are listed.</p>
             </div>
 
             <!-- A <span> and a <div>, never a <label>: SearchableSelect's
@@ -238,8 +259,9 @@ export default defineComponent({
                  being open with nobody on it. -->
             <div v-if="!owner && !everywhere" class="mt-7 rounded-2xl border border-dashed border-slate-300 px-6 py-16 text-center">
                 <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-xl text-slate-400" aria-hidden="true"><i class="fa-solid fa-folder-open"></i></span>
-                <p class="mt-4 font-bold uppercase tracking-wide text-slate-700">Nothing to browse</p>
-                <p class="mt-1 text-sm text-slate-500">No other account has storage you are allowed to open.</p>
+                <p class="mt-4 font-bold uppercase tracking-wide text-slate-700">That account is not listed</p>
+                <p class="mt-1 text-sm text-slate-500">It holds nothing you are allowed to open, or it no longer exists.</p>
+                <Link :href="accountsHref" class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#07559e] hover:underline"><i class="fa-solid fa-users" aria-hidden="true"></i>Back to accounts</Link>
             </div>
 
             <template v-else>
@@ -291,7 +313,11 @@ export default defineComponent({
                      the thing being chosen is a person. -->
                 <template v-if="everywhere">
                     <div v-if="accounts.length" class="mt-5 grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        <article v-for="account in accounts" :key="account.public_id" class="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-sky-300 hover:shadow-md">
+                        <article
+                            v-for="account in accounts"
+                            :key="account.public_id"
+                            class="group relative flex h-full flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:border-sky-300 hover:shadow-md"
+                            :class="account.you ? 'border-emerald-300' : 'border-slate-200'">
                             <Link :href="accountHref(account)" class="flex h-32 items-center justify-center overflow-hidden bg-slate-50">
                                 <UserAvatar :name="account.name" :seed="account.avatar_seed" :image="account.profile_image" size="lg" />
                             </Link>
@@ -301,7 +327,17 @@ export default defineComponent({
                                     <p class="mt-1 truncate text-xs text-slate-500">{{ holdingsOf(account) }}</p>
                                 </Link>
                                 <div class="mt-auto flex min-h-7 flex-wrap items-center gap-1.5">
-                                    <Badge tone="sky"><i class="fa-solid fa-folder-open mr-1.5" aria-hidden="true"></i>Storage</Badge>
+                                    <!-- "Your storage" rather than a bare
+                                         "You": the badge names what the card
+                                         opens, and it replaces the Storage
+                                         badge rather than sitting beside it,
+                                         because two badges saying the same
+                                         noun is noise on the one card
+                                         somebody already recognises. -->
+                                    <Badge :tone="account.you ? 'emerald' : 'sky'">
+                                        <i :class="account.you ? 'fa-solid fa-user mr-1.5' : 'fa-solid fa-folder-open mr-1.5'" aria-hidden="true"></i>
+                                        {{ account.you ? 'Your storage' : 'Storage' }}
+                                    </Badge>
                                     <Badge v-if="account.closed" tone="slate">Closed account</Badge>
                                 </div>
                             </div>

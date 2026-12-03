@@ -140,7 +140,7 @@ Both come from `rowActions()` in `resources/js/utils/file-rows.js`, so the grid 
 
 > **Trap.** The history is **fetched when the modal opens**, never shipped with the listing — the same rule as the preview descriptor, and for the same reason: each entry carries URLs that open bytes.
 
-> **Trap.** Browse Storage offers the history and never the replace. `files.manage` is a *read* across other people's storage — view and download, nothing else — so `can.replace` is false on every row there and the action simply never appears.
+> **Trap.** Browse Storage offers the history and never the replace. `files.manage` is a *read* across other people's storage — view and download, nothing else — so `can.replace` is false on every row there and the action simply never appears. Inside the viewer's **own** account folder the resolver answers by ownership instead, so those rows carry what ownership carries; the screen still offers only its read actions, because which actions a screen offers is the screen's decision and this one is a read.
 
 A version's thumbnail lives at its own path, so an older image version in the list shows its own picture rather than the newest one. See `files.md` → Versioning for the path rule and for why a version is not an access subject.
 
@@ -261,7 +261,7 @@ A link's two parameters are **enforced, not displayed**: `ShareLink::isUsable()`
 | Screen | What it is |
 | --- | --- |
 | `/files` | The user's own tree **and what has been shared with them** |
-| `/files/browse` | Other people's storage, by account — `files.manage` only |
+| `/files/browse` | Every account's storage, the viewer's own included, by account — `files.manage` only |
 | `/files/trash` | Soft-deleted items: navigable, restore, permanent delete |
 
 ### Shared with Me is a filter, not a screen
@@ -286,11 +286,11 @@ Each row carries `access` — `owner`, `shared`, `public` or `administrative` �
 
 > **Trap.** The owner filter is `owned_by`, by `public_id`. `owner` already means "whose storage am I looking at" on Browse Storage, and one name for two questions is how a filter starts quietly narrowing a page it was never applied to.
 
-### Browse Storage is the administrator's
+### Browse Storage is the administrator's read across every account
 
 Gated on **`files.manage`** — the same permission `AccessResolver` resolves the reach across everyone else's storage by, so the screen and the rule cannot be granted apart. `files-browse.read` was a second name for one grant and has been retired, along with `files-shared.read` and the never-gating `files.write`.
 
-Its account picker is still scoped to accounts with at least one item the viewer may see, which for an administrator is everyone holding storage.
+Its account picker is scoped to accounts with at least one item the viewer may see — which for an administrator is everyone holding storage — plus the viewer's own, always. The picker and the account cards are two controls over **one** set, built by `browsableOwners()` and `accountFolders()` respectively, and both exclude each account's root folder: an account present in one and missing from the other reads as a bug in whichever one you noticed second.
 
 **The screen is one tree, rooted at the accounts.** `/accounts` — `?owner=all`, and where the screen opens with no query string — lists the people as folders; opening one walks that account's real storage with the same grid, table, filters and pagination every other file screen uses, and the breadcrumb carries an **Accounts** crumb above the owner's so the way back out sits in the same place at every depth.
 
@@ -300,7 +300,9 @@ Four things about it:
 
 - **It is a view, not a grant.** The cards' counts and the rows inside an account are both `scopeVisible()`, and the route's `files.manage` gate has not moved. Nothing reaches anything it could not reach before.
 - **A count is a disclosure about a container**, so a card states what *this viewer* may open rather than what the account holds — the same reasoning that makes `files.delete-preview` resolve every subject it counts. Each account's own root folder is excluded: everybody has one, nobody sees it, and counting it would report a folder against flat storage.
-- **The viewer's own storage stays out**, exactly as the picker has always had it: this screen is the read across *other* people's filing, and My Files is where their own lives. An account in the list but not in the picker would read as a bug in the picker.
+- **The viewer's own account is one of the cards**, first, badged *Your storage*, and listed whether or not it holds anything in scope. It used to be left out, on the reasoning that this is the read across *other* people's filing and My Files is where their own lives. The second half is still true; the first made the screen worse. Somebody looking for a file knows the file and not whose it is, so a list that silently omitted exactly one account meant a search finding nothing proved nothing — and the omitted tree was the one they could most readily recognise. Theirs is also the one card listed unconditionally, because an empty card is a true statement about your own storage where it would be a disclosure about somebody else's. The **grant did not move**: a person needs no permission to read their own storage, the ownership clause answers their tree here exactly as on My Files, and `files.manage` still buys only the other accounts.
+
+  What stays with My Files is *acting* — create, upload, move, rename, share, delete. This screen reads: preview, download, version history, take a copy. Two screens over one tree is the ordinary case where the questions differ, not a duplication.
 - **`all` is a sentinel in the same parameter**, not a second one, because "whose storage am I looking at" has one answer and `?owner=all&owner=x` is a question with two. It cannot collide: a `public_id` is 26 characters. With no other storage in reach the screen says so, which is not the same state as a root with nobody on it.
 
 At the root the search narrows the **people**, because at that level the people are the list; inside an account it narrows that account's files, unchanged. There is no page size and no grid/table toggle at the root — controls that answer nothing over a dozen accounts.

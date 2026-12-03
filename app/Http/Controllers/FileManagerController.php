@@ -147,11 +147,28 @@ class FileManagerController extends Controller
     }
 
     /**
-     * Other people's storage.
+     * Every storage this person may open, their own included.
+     *
+     * **It was other people's storage, and leaving one account out of a screen
+     * named after all of them was the thing that made it hard to use.** An
+     * administrator looking for a file knows the file, not whose it is — so a
+     * list that silently omitted exactly one account meant a search that found
+     * nothing proved nothing, and the one account missing was the one whose
+     * tree they could most readily recognise. Nor is "mine" a separate kind of
+     * thing here: the resolver answers an owner's own file through the
+     * ownership clause and everybody else's through the clauses after it, and
+     * the account root is a list of trees, not a list of other people.
+     *
+     * My Files does not stop being the place their own storage *lives*. It is
+     * where a person creates, moves, renames and deletes; this screen reads,
+     * and reads across everything at once. Two screens over one tree is the
+     * ordinary case, not a duplication — the question each answers differs.
      *
      * The account list is itself scoped: only users with at least one item this
      * person may see are offered, so the page cannot be used to enumerate who
-     * has storage, let alone what is in it.
+     * has storage, let alone what is in it. The viewer's own card is the one
+     * exception and is always listed, because an account cannot learn anything
+     * about itself by being told it exists.
      *
      * Gated on `files.manage` — the administrator's reach — which is the same
      * permission AccessResolver resolves that reach by, so the screen and the
@@ -458,10 +475,12 @@ class FileManagerController extends Controller
      * counts are `scopeVisible()`, so a card states what this viewer may
      * actually open rather than what the account holds — a count is a
      * disclosure about a folder, which is why `files.delete-preview`
-     * resolves its subjects too. And the viewer's own storage is left out,
-     * exactly as the owner picker has always left it out: this screen is the
-     * read across *other* people's filing, and My Files is where their own
-     * lives.
+     * resolves its subjects too. And **the viewer's own account is one of the
+     * cards**, listed first and badged: the root is a list of trees this
+     * person may walk, and theirs is one of them. It is also the one card
+     * listed unconditionally, holdings or none, because an empty card is a
+     * true statement about your own storage where it would be a disclosure
+     * about somebody else's.
      *
      * Search narrows the people, because at this level the people are the
      * list. Inside an account it narrows that account's files, unchanged.
@@ -474,7 +493,6 @@ class FileManagerController extends Controller
 
         $files = $this->access->scopeVisible(File::query(), $user)
             ->whereNotNull('user_id')
-            ->where('user_id', '!=', $user->id)
             ->selectRaw('user_id, count(*) as items, coalesce(sum(size_bytes), 0) as bytes')
             ->groupBy('user_id')
             ->get()
@@ -487,14 +505,16 @@ class FileManagerController extends Controller
          */
         $folders = $this->access->scopeVisible(Folder::query(), $user)
             ->whereNotNull('user_id')
-            ->where('user_id', '!=', $user->id)
             ->where('is_root', false)
             ->selectRaw('user_id, count(*) as items')
             ->groupBy('user_id')
             ->get()
             ->keyBy('user_id');
 
-        $ids = $files->keys()->merge($folders->keys())->unique();
+        // Their own account joins the set whether or not it holds anything
+        // this scope counted: the root is where somebody goes to walk a tree,
+        // and the one tree they can always walk is theirs.
+        $ids = $files->keys()->merge($folders->keys())->push($user->id)->unique();
 
         // `withTrashed()` for the reason `browsableOwners()` states: a closed
         // account's storage is still there, and this is the one screen left
@@ -502,11 +522,11 @@ class FileManagerController extends Controller
         return User::withTrashed()
             ->whereKey($ids)
             ->when($search !== '', fn (Builder $query) => $query->where('name', 'like', '%'.$search.'%'))
-            ->orderBy('name')
             ->get(['id', 'public_id', 'name', 'profile_image', 'avatar_seed', 'deleted_at'])
             ->map(fn (User $owner): array => [
                 'public_id' => $owner->public_id,
                 'name' => $owner->name,
+                'you' => $owner->id === $user->id,
                 'closed' => $owner->trashed(),
                 'profile_image' => $owner->profile_image,
                 'avatar_seed' => $owner->avatar_seed,
@@ -514,6 +534,11 @@ class FileManagerController extends Controller
                 'folders' => (int) ($folders[$owner->id]->items ?? 0),
                 'bytes' => (int) ($files[$owner->id]->bytes ?? 0),
             ])
+            // Theirs first, then everybody else by name. Sorted here rather
+            // than in SQL because `you` is a fact about the viewer, not a
+            // column — and a card somebody is looking for their own filing in
+            // should not be alphabetically adrift among thirty others.
+            ->sortBy(fn (array $account): array => [$account['you'] ? 0 : 1, $account['name']])
             ->values()
             ->all();
     }
@@ -830,7 +855,11 @@ class FileManagerController extends Controller
     }
 
     /**
-     * Accounts with at least one item this person may see.
+     * Accounts with at least one item this person may see, and their own.
+     *
+     * Their own unconditionally, for the reason `accountFolders()` gives: the
+     * picker and the account root are two controls over one set, and an
+     * account missing from one of them is the bug that set is there to avoid.
      *
      * @return Collection<int, array<string, mixed>>
      */
@@ -838,16 +867,16 @@ class FileManagerController extends Controller
     {
         $ids = $this->access->scopeVisible(File::query(), $user)
             ->whereNotNull('user_id')
-            ->where('user_id', '!=', $user->id)
             ->distinct()
             ->pluck('user_id')
             ->merge(
                 $this->access->scopeVisible(Folder::query(), $user)
                     ->whereNotNull('user_id')
-                    ->where('user_id', '!=', $user->id)
+                    ->where('is_root', false)
                     ->distinct()
                     ->pluck('user_id')
             )
+            ->push($user->id)
             ->unique();
 
         /*
@@ -859,12 +888,14 @@ class FileManagerController extends Controller
          */
         return User::withTrashed()
             ->whereKey($ids)
-            ->orderBy('name')
             ->get(['id', 'public_id', 'name', 'deleted_at'])
             ->map(fn (User $owner) => [
                 'public_id' => $owner->public_id,
                 'name' => $owner->displayName(),
-            ]);
+                'you' => $owner->id === $user->id,
+            ])
+            ->sortBy(fn (array $owner): array => [$owner['you'] ? 0 : 1, $owner['name']])
+            ->values();
     }
 
     /**
