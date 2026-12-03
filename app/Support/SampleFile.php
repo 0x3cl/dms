@@ -30,7 +30,7 @@ use ZipArchive;
  */
 final class SampleFile
 {
-    /** What `--file-type` accepts, `random` aside. */
+    /** What `--type` accepts, `random` aside. */
     public const KINDS = ['pdf', 'img', 'docx', 'excel'];
 
     /**

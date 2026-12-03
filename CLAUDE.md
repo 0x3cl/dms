@@ -22,8 +22,8 @@ composer run dev                   # serve + queue + vite together
 
 # Development only — fill an empty register with something to look at.
 # Real bytes through the real registrar, so the rows are shaped like real ones.
-php artisan create-document --no-files=20 --employee-id=826
-php artisan create-document --no-files=5 --employee-id=826 --file-type=docx --stamp
+php artisan create-document --amount=20 --employee=826
+php artisan create-document --amount=5 --employee=826 --type=docx --stamp
 npm run build                      # production frontend assets
 
 php artisan test --compact         # full suite (MySQL database `dms_test`)

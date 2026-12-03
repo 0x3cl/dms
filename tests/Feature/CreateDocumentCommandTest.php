@@ -52,7 +52,7 @@ class CreateDocumentCommandTest extends TestCase
     {
         $this->uploader();
 
-        $this->artisan('create-document', ['--no-files' => 3, '--employee-id' => '826', '--force' => true])
+        $this->artisan('create-document', ['--amount' => 3, '--employee' => '826', '--force' => true])
             ->assertSuccessful();
 
         $this->assertSame(3, Document::query()->count());
@@ -69,7 +69,7 @@ class CreateDocumentCommandTest extends TestCase
     {
         $uploader = $this->uploader();
 
-        $this->artisan('create-document', ['--employee-id' => '826', '--force' => true])
+        $this->artisan('create-document', ['--employee' => '826', '--force' => true])
             ->assertSuccessful();
 
         $document = Document::query()->sole();
@@ -105,12 +105,12 @@ class CreateDocumentCommandTest extends TestCase
         ];
 
         foreach ($expected as $kind => $mime) {
-            $this->artisan('create-document', ['--employee-id' => '826', '--file-type' => $kind, '--force' => true])
+            $this->artisan('create-document', ['--employee' => '826', '--type' => $kind, '--force' => true])
                 ->assertSuccessful();
 
             $file = File::query()->latest('id')->firstOrFail();
 
-            $this->assertSame($mime, $file->mime_type, "A --file-type={$kind} sample must sniff as {$mime}.");
+            $this->assertSame($mime, $file->mime_type, "A --type={$kind} sample must sniff as {$mime}.");
             $this->assertGreaterThan(0, $file->size_bytes);
             $this->assertTrue(
                 Storage::disk(FileStorage::DISK)->exists($file->storage_path),
@@ -126,7 +126,7 @@ class CreateDocumentCommandTest extends TestCase
         // Enough draws that all four appearing is overwhelmingly likely,
         // while the assertion itself only requires more than one — a test
         // that demands all four is a test that fails on a coin toss.
-        $this->artisan('create-document', ['--no-files' => 24, '--employee-id' => '826', '--force' => true])
+        $this->artisan('create-document', ['--amount' => 24, '--employee' => '826', '--force' => true])
             ->assertSuccessful();
 
         $extensions = File::query()->pluck('extension')->unique();
@@ -139,7 +139,7 @@ class CreateDocumentCommandTest extends TestCase
 
     public function test_an_unknown_employee_id_files_nothing(): void
     {
-        $this->artisan('create-document', ['--employee-id' => 'nobody', '--force' => true])
+        $this->artisan('create-document', ['--employee' => 'nobody', '--force' => true])
             ->assertFailed();
 
         $this->assertSame(0, Document::query()->count());
@@ -159,11 +159,32 @@ class CreateDocumentCommandTest extends TestCase
         $this->assertSame(0, Document::query()->count());
     }
 
+    /**
+     * `random` is an answer to who filed these, not a default.
+     *
+     * One account for the whole run rather than one per document: a register
+     * where every row has a different uploader is not a plausible office, and
+     * the tabs, the uploader column and the trail's actor all read as noise.
+     */
+    public function test_a_random_employee_files_everything_as_one_account(): void
+    {
+        $this->uploader();
+        User::factory()->create(['employee_id' => '827', 'first_name' => 'Ana', 'last_name' => 'Reyes']);
+
+        $this->artisan('create-document', ['--amount' => 4, '--employee' => 'random', '--force' => true])
+            ->assertSuccessful();
+
+        $uploaders = Document::query()->pluck('user_id')->unique();
+
+        $this->assertCount(4, Document::query()->get());
+        $this->assertCount(1, $uploaders, 'A run files as one account, whichever one was drawn.');
+    }
+
     public function test_an_unknown_file_type_is_refused(): void
     {
         $this->uploader();
 
-        $this->artisan('create-document', ['--employee-id' => '826', '--file-type' => 'wordperfect', '--force' => true])
+        $this->artisan('create-document', ['--employee' => '826', '--type' => 'wordperfect', '--force' => true])
             ->assertFailed();
 
         $this->assertSame(0, Document::query()->count());
@@ -173,7 +194,7 @@ class CreateDocumentCommandTest extends TestCase
     {
         $this->uploader();
 
-        $this->artisan('create-document', ['--no-files' => 0, '--employee-id' => '826', '--force' => true])
+        $this->artisan('create-document', ['--amount' => 0, '--employee' => '826', '--force' => true])
             ->assertFailed();
 
         $this->assertSame(0, Document::query()->count());
@@ -192,7 +213,7 @@ class CreateDocumentCommandTest extends TestCase
     {
         $this->uploader();
 
-        $this->artisan('create-document', ['--employee-id' => '826', '--file-type' => 'docx', '--stamp' => true, '--force' => true])
+        $this->artisan('create-document', ['--employee' => '826', '--type' => 'docx', '--stamp' => true, '--force' => true])
             ->assertSuccessful();
 
         $file = File::query()->sole();
@@ -208,7 +229,7 @@ class CreateDocumentCommandTest extends TestCase
         $this->uploader();
 
         foreach (['img' => DocumentStamp::Image, 'excel' => DocumentStamp::Xlsx] as $kind => $expected) {
-            $this->artisan('create-document', ['--employee-id' => '826', '--file-type' => $kind, '--stamp' => true, '--force' => true])
+            $this->artisan('create-document', ['--employee' => '826', '--type' => $kind, '--stamp' => true, '--force' => true])
                 ->assertSuccessful();
 
             $this->assertSame($expected, File::query()->latest('id')->firstOrFail()->stamp);
@@ -225,7 +246,7 @@ class CreateDocumentCommandTest extends TestCase
     {
         $this->uploader();
 
-        $this->artisan('create-document', ['--employee-id' => '826', '--file-type' => 'pdf', '--stamp' => true, '--force' => true])
+        $this->artisan('create-document', ['--employee' => '826', '--type' => 'pdf', '--stamp' => true, '--force' => true])
             ->expectsOutputToContain('stamped in the browser')
             ->assertSuccessful();
 
@@ -238,7 +259,7 @@ class CreateDocumentCommandTest extends TestCase
     {
         $this->uploader();
 
-        $this->artisan('create-document', ['--employee-id' => '826', '--file-type' => 'docx', '--force' => true])
+        $this->artisan('create-document', ['--employee' => '826', '--type' => 'docx', '--force' => true])
             ->assertSuccessful();
 
         $this->assertSame(DocumentStamp::None, File::query()->sole()->stamp);

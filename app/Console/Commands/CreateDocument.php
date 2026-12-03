@@ -44,10 +44,17 @@ use Throwable;
  *
  * Usage:
  *
- *     php artisan create-document --employee-id=826
- *     php artisan create-document --no-files=25 --employee-id=826 --file-type=excel
- *     php artisan create-document --no-files=10 --employee-id=826 --file-type=random
- *     php artisan create-document --no-files=5 --employee-id=826 --file-type=docx --stamp
+ *     php artisan create-document --employee=826
+ *     php artisan create-document --amount=25 --employee=826 --type=excel
+ *     php artisan create-document --amount=10 --employee=random --type=random
+ *     php artisan create-document --amount=5 --employee=826 --type=docx --stamp
+ *
+ * **`--employee=random` picks one account for the whole run, not one per
+ * document.** A register where every row was filed by a different person is
+ * not a plausible office and it is the harder thing to look at: the "Uploaded
+ * by me" tab, the uploader column and the trail's actor all read as noise.
+ * Somebody who wants several people's filing history runs the command once
+ * per person, which is also the only way to say how much each of them filed.
  *
  * **`--stamp` goes through `DocumentRegistrar::stampFile()`**, the same door
  * both upload screens use, so a seeded stamped document is stamped the way a
@@ -61,7 +68,7 @@ use Throwable;
  * **A PDF is the one format it cannot do**, and the command says so rather
  * than reporting a stamp it did not apply: a PDF is drawn in the browser
  * with pdf-lib, because these servers have no PDF library and the documented
- * constraint is that they will not get one. So `--file-type=pdf --stamp`
+ * constraint is that they will not get one. So `--type=pdf --stamp`
  * files perfectly good documents that carry no mark, and the summary names
  * how many.
  */
@@ -74,9 +81,9 @@ class CreateDocument extends Command
     use ConfirmableTrait;
 
     protected $signature = 'create-document
-        {--no-files=1 : How many documents to file}
-        {--employee-id= : The employee ID of the account filing them}
-        {--file-type=random : excel, pdf, img, docx, or random}
+        {--amount=1 : How many documents to file}
+        {--employee= : The employee ID of the account filing them, or random}
+        {--type=random : excel, pdf, img, docx, or random}
         {--stamp : Draw the tracking code into the bytes, where the format allows}
         {--force : Run without confirming, outside local environments}';
 
@@ -100,18 +107,18 @@ class CreateDocument extends Command
             return self::FAILURE;
         }
 
-        $count = (int) $this->option('no-files');
-        $kind = (string) $this->option('file-type');
+        $count = (int) $this->option('amount');
+        $kind = (string) $this->option('type');
         $stamp = (bool) $this->option('stamp');
 
         if ($count < 1) {
-            $this->error('--no-files must be at least 1.');
+            $this->error('--amount must be at least 1.');
 
             return self::FAILURE;
         }
 
         if ($kind !== 'random' && ! in_array($kind, SampleFile::KINDS, true)) {
-            $this->error('--file-type must be one of: '.implode(', ', SampleFile::KINDS).', random.');
+            $this->error('--type must be one of: '.implode(', ', SampleFile::KINDS).', random.');
 
             return self::FAILURE;
         }
@@ -213,26 +220,54 @@ class CreateDocument extends Command
      * who filed a document is printed beside its tracking code and copied
      * onto every audit row — a seeder that guesses would be inventing a
      * person's filing history.
+     *
+     * `random` is the one way out of that, and it is an answer rather than a
+     * guess: somebody who types it has said they do not care which account
+     * these are filed as, where a default would have decided it for somebody
+     * who never considered the question. It is drawn from live accounts only,
+     * since a closed one cannot sign in to see what it supposedly filed.
      */
     private function uploader(): ?User
     {
-        $employeeId = $this->option('employee-id');
+        $employeeId = (string) ($this->option('employee') ?? '');
 
-        if ($employeeId === null || $employeeId === '') {
-            $this->error('--employee-id is required: a document records who filed it.');
-            $this->line('  Accounts: '.User::query()->orderBy('name')->pluck('employee_id')->implode(', '));
+        if ($employeeId === '') {
+            $this->error('--employee is required: a document records who filed it. Pass an employee ID, or `random`.');
+            $this->line('  Accounts: '.$this->accountList());
 
             return null;
+        }
+
+        if ($employeeId === 'random') {
+            $uploader = User::query()->inRandomOrder()->first();
+
+            if ($uploader === null) {
+                $this->error('No accounts to file as. Run `php artisan db:seed` first.');
+
+                return null;
+            }
+
+            return $uploader;
         }
 
         $uploader = User::query()->where('employee_id', $employeeId)->first();
 
         if ($uploader === null) {
             $this->error("No account with employee ID [{$employeeId}].");
-            $this->line('  Accounts: '.User::query()->orderBy('name')->pluck('employee_id')->implode(', '));
+            $this->line('  Accounts: '.$this->accountList());
         }
 
         return $uploader;
+    }
+
+    /**
+     * The employee IDs somebody could have meant, with `random` named beside
+     * them — a list of twenty numbers that does not mention the one token
+     * that always works is a list that reads as the only way in.
+     */
+    private function accountList(): string
+    {
+        return User::query()->orderBy('name')->pluck('employee_id')->implode(', ').', random';
     }
 
     /**
