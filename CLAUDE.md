@@ -19,17 +19,54 @@ php artisan migrate                # apply schema
 php artisan db:seed                # document types + roles (both REQUIRED) + first account (826 / password)
 php artisan files:import-documents # once, to move pre-existing uploads off the public disk
 composer run dev                   # serve + queue + vite together
-
-# Development only — fill an empty register with something to look at.
-# Real bytes through the real registrar, so the rows are shaped like real ones.
-php artisan create-document --amount=20 --employee=826
-php artisan create-document --amount=5 --employee=826 --type=docx --stamp
 npm run build                      # production frontend assets
 
 php artisan test --compact         # full suite (MySQL database `dms_test`)
 php artisan test --compact --filter=testName
 vendor/bin/pint                    # format PHP after edits
 ```
+
+### The commands this application adds
+
+Six, and each exists because the thing it does cannot be a controller: it has to be runnable from a shell on a deployment, against the whole store, with no session and no request.
+
+```bash
+# Fill an empty register. Development only — real bytes through the real
+# registrar, so the rows are shaped like real ones.
+php artisan create-document --employee=826
+php artisan create-document --amount=25 --employee=826 --type=excel
+php artisan create-document --amount=10 --employee=random --type=random
+php artisan create-document --amount=5 --employee=826 --type=docx --stamp
+#   --amount=N          how many to file (default 1)
+#   --employee=ID       whose filing history these become; `random` picks one
+#                       live account for the whole run. Required.
+#   --type=KIND         excel, pdf, img, docx, random (default random)
+#   --stamp             draw the code into the bytes, where the format allows
+#   --force             skip the confirmation outside local
+
+# Reconcile the store. Both directions, and both default to reporting only.
+php artisan files:purge --dry-run
+php artisan files:purge --days=30 --orphans --disk
+#   --days=N            only items trashed at least this long ago (default 30)
+#   --orphans           rows no document and no folder points at
+#   --disk              bytes on disk no row points at. Refuses to delete
+#                       anything when the reference set comes back empty.
+#   --dry-run           report without removing
+
+# Move an existing store into the dated layout. Copies, verifies, repoints
+# the column, then unlinks — an interruption leaves a duplicate byte rather
+# than a row pointing at nothing.
+php artisan files:reorganize            # dry run
+php artisan files:reorganize --apply --prune-empty
+
+# One-offs, each for a decision that has already been made.
+php artisan files:import-documents --dry-run      # off the public disk, once
+php artisan files:flatten-tracked-folders --dry-run  # out of `Tracked Documents {year}`
+php artisan brand:icons                            # favicon + icon-*.png from public/ptri.png
+#   brand:icons --source=other.png  to derive from a different logo
+```
+
+Three of them take `--dry-run` and `files:reorganize` inverts it to `--apply`, which is the same rule read from the other end: a command that moves or unlinks other people's bytes must say what it would do before it does it, and the safe answer is the default. `brand:icons` and `create-document` have no such flag because neither touches anything a person filed — one rewrites generated art, the other only adds rows, and `create-document` asks `ConfirmableTrait` before running outside local instead.
 
 CI (`.github/workflows/tests.yml`) runs Pint, the frontend build and Pest against a MySQL service container on every push and PR to `main`/`develop`.
 
