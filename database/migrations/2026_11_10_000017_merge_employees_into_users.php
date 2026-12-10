@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use App\Support\Modules;
 use App\Support\Roles;
 use Illuminate\Database\Migrations\Migration;
@@ -168,7 +169,7 @@ return new class extends Migration
 
             DB::table('model_has_roles')->insertOrIgnore([
                 'role_id' => $staff->id,
-                'model_type' => \App\Models\User::class,
+                'model_type' => User::class,
                 'model_id' => $id,
             ]);
         }

@@ -13,6 +13,7 @@ use App\Models\File;
 use App\Models\Folder;
 use App\Models\ItemShare;
 use App\Models\User;
+use App\Services\Access\AccessGrant;
 use App\Services\Access\AccessResolver;
 use App\Services\Access\AccessSource;
 use App\Services\Files\DocumentEditor;
@@ -21,6 +22,7 @@ use App\Services\Files\UploadPolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -762,7 +764,7 @@ class FileManagerController extends Controller
      * carries that delete's own stamp, which the restore deliberately does not
      * clear.
      *
-     * @return \Illuminate\Support\Collection<int, Folder>
+     * @return Collection<int, Folder>
      */
     private function partlyRestoredFolders(User $user): Collection
     {
@@ -803,8 +805,8 @@ class FileManagerController extends Controller
      * folder inside a trashed folder is — the top of the trash lists what a
      * delete took, once.
      *
-     * @param  \Illuminate\Support\Collection<int, Folder>  $remnants
-     * @return \Illuminate\Support\Collection<int, Folder>
+     * @param  Collection<int, Folder>  $remnants
+     * @return Collection<int, Folder>
      */
     private function remnantFolders(User $user, string $search, ?Folder $folder, Collection $remnants): Collection
     {
@@ -1117,7 +1119,7 @@ class FileManagerController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function accessPayload(\App\Services\Access\AccessGrant $grant, File|Folder $item, User $user): array
+    private function accessPayload(AccessGrant $grant, File|Folder $item, User $user): array
     {
         $share = $grant->shareId !== null ? $this->share($grant->shareId) : null;
 
@@ -1439,11 +1441,11 @@ class FileManagerController extends Controller
     }
 
     /**
-     * @return array{0: ?\Illuminate\Support\Carbon, 1: ?\Illuminate\Support\Carbon}
+     * @return array{0: ?Carbon, 1: ?Carbon}
      */
     private function dateRange(Request $request): array
     {
-        $parse = function (string $key, bool $endOfDay) use ($request): ?\Illuminate\Support\Carbon {
+        $parse = function (string $key, bool $endOfDay) use ($request): ?Carbon {
             $value = $request->string($key)->toString();
 
             if ($value === '') {
@@ -1451,7 +1453,7 @@ class FileManagerController extends Controller
             }
 
             try {
-                $date = \Illuminate\Support\Carbon::parse($value);
+                $date = Carbon::parse($value);
             } catch (\Throwable) {
                 // A hand-typed date is user input like any other: an
                 // unparseable one is no filter, not a 500.

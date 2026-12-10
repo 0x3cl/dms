@@ -2,6 +2,8 @@
 
 namespace App\Services\Backups;
 
+use App\Services\Files\FilePathFactory;
+use App\Services\Files\FileStorage;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
@@ -15,7 +17,7 @@ use Throwable;
  * Deliberately separate from the two creators. {@see DatabaseBackupService}
  * writes the dumps and {@see FileBackupService} writes the storage archives, but
  * neither owns the tree they share and neither should list files it did not
- * create — the same cut {@see \App\Services\Files\FilePathFactory} makes between
+ * create — the same cut {@see FilePathFactory} makes between
  * deciding a path and writing to it.
  *
  * ## Its own disk, and not the documents disk
@@ -54,7 +56,7 @@ class BackupArchive
      * Where archives live.
      *
      * A class constant rather than a string spread around, matching
-     * {@see \App\Services\Files\FileStorage::DISK}.
+     * {@see FileStorage::DISK}.
      */
     public const DISK = 'backups';
 

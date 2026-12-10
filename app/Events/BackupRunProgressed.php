@@ -2,6 +2,7 @@
 
 namespace App\Events;
 
+use App\Jobs\Concerns\AnnouncesBackupRun;
 use App\Models\BackupRun;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -53,7 +54,7 @@ use Illuminate\Queue\SerializesModels;
  * that same job. Synchronous is the only coherent choice, and it means the
  * dispatch happens inside the job and **can throw** when Reverb is down. That is
  * why nothing ever dispatches this directly; see
- * {@see \App\Jobs\Concerns\AnnouncesBackupRun::announce()}.
+ * {@see AnnouncesBackupRun::announce()}.
  */
 class BackupRunProgressed implements ShouldBroadcastNow
 {

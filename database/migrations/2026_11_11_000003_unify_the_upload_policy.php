@@ -3,6 +3,7 @@
 use App\Support\FileTypes;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -199,10 +200,10 @@ return new class extends Migration
      * type both permitted, the larger file count and archive allowances. A
      * merge that narrowed would revoke a permission in silence.
      *
-     * @param  \Illuminate\Support\Collection<int, object>  $rows
+     * @param  Collection<int, object>  $rows
      * @return array<string, mixed>
      */
-    private function merge(\Illuminate\Support\Collection $rows): array
+    private function merge(Collection $rows): array
     {
         /** @var array<string, array{extension: string, min_size_kb: int, max_size_kb: int}> $types */
         $types = [];

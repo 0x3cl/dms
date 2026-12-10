@@ -6,6 +6,7 @@ use App\Enums\ActivityAction;
 use App\Enums\FileAbility;
 use App\Models\File;
 use App\Models\Folder;
+use App\Models\UploadSetting;
 use App\Models\User;
 use App\Services\Access\AccessResolver;
 use Illuminate\Http\Request;
@@ -263,7 +264,7 @@ class ArchiveService
      *
      * @return list<array{name: string, basename: string, directory: list<string>, extension: string, size: int}>
      */
-    private function validateEntries(ZipArchive $zip, \App\Models\UploadSetting $setting): array
+    private function validateEntries(ZipArchive $zip, UploadSetting $setting): array
     {
         if ($zip->numFiles > $setting->max_archive_entries) {
             throw ValidationException::withMessages([

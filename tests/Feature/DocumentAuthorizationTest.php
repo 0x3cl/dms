@@ -10,6 +10,7 @@ use App\Models\DocumentType;
 use App\Models\ShareLink;
 use App\Models\User;
 use App\Services\Files\GuestIdentity;
+use App\Services\Files\SharingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -566,7 +567,7 @@ class DocumentAuthorizationTest extends TestCase
         $reader = User::factory()->create();
         $document = $this->document($owner, 'public');
 
-        $link = app(\App\Services\Files\SharingService::class)->ensureLinkFor($document, $owner);
+        $link = app(SharingService::class)->ensureLinkFor($document, $owner);
 
         $this->actingAs($owner)
             ->getJson("/documents/{$document->id}/qr-label")

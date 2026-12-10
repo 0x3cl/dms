@@ -9,6 +9,8 @@ use App\Services\Access\AccessResolver;
 use App\Support\Roles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Broadcast;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -176,8 +178,8 @@ class ChannelAuthorizationTest extends TestCase
      */
     public function test_backups_read_alone_opens_the_backups_channel(): void
     {
-        $role = \Spatie\Permission\Models\Role::findOrCreate('Backup Watcher', 'web');
-        $role->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('backups.read', 'web'));
+        $role = Role::findOrCreate('Backup Watcher', 'web');
+        $role->givePermissionTo(Permission::findOrCreate('backups.read', 'web'));
 
         $watcher = User::factory()->create();
         $watcher->assignRole($role);

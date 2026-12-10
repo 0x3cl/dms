@@ -17,6 +17,7 @@ use App\Models\DocumentDownload;
 use App\Models\DocumentLog;
 use App\Models\DocumentType;
 use App\Models\DocumentTypeGroup;
+use App\Models\Folder;
 use App\Models\ShareLink;
 use App\Models\User;
 use App\Notifications\PrivateDocumentShared;
@@ -38,6 +39,7 @@ use App\Support\VersionedFilename;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -90,7 +92,7 @@ class DocumentController extends Controller
      * silently swapped for the root: an upload that lands somewhere other
      * than where it was sent is the failure this exists to prevent.
      */
-    private function destinationFor(User $user, ?string $folderId): \App\Models\Folder
+    private function destinationFor(User $user, ?string $folderId): Folder
     {
         $root = $this->folders->rootFor($user);
 
@@ -98,7 +100,7 @@ class DocumentController extends Controller
             return $root;
         }
 
-        $folder = \App\Models\Folder::query()->where('public_id', $folderId)->first();
+        $folder = Folder::query()->where('public_id', $folderId)->first();
 
         // `Rename` is the write ability on a folder, which is what the Move
         // and Copy pickers resolve a destination by — the same question asked
@@ -909,9 +911,9 @@ class DocumentController extends Controller
      * same control, and two hand-built lists is how one screen comes to offer
      * somebody the other does not.
      *
-     * @return \Illuminate\Support\Collection<int, array<string, mixed>>
+     * @return Collection<int, array<string, mixed>>
      */
-    private function taggablePeople(User $actor): \Illuminate\Support\Collection
+    private function taggablePeople(User $actor): Collection
     {
         return User::query()
             ->whereKeyNot($actor->id)

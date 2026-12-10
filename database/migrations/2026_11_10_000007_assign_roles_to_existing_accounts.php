@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use App\Support\Modules;
 use App\Support\Roles;
 use Illuminate\Database\Migrations\Migration;
@@ -49,13 +50,13 @@ return new class extends Migration
             ->whereNotExists(fn ($query) => $query->select(DB::raw(1))
                 ->from('model_has_roles')
                 ->whereColumn('model_has_roles.model_id', 'users.id')
-                ->where('model_has_roles.model_type', \App\Models\User::class))
+                ->where('model_has_roles.model_type', User::class))
             ->pluck('id');
 
         foreach ($unassigned as $id) {
             DB::table('model_has_roles')->insertOrIgnore([
                 'role_id' => $staff->id,
-                'model_type' => \App\Models\User::class,
+                'model_type' => User::class,
                 'model_id' => $id,
             ]);
         }
@@ -66,13 +67,13 @@ return new class extends Migration
 
         if ($seeded) {
             DB::table('model_has_roles')
-                ->where('model_type', \App\Models\User::class)
+                ->where('model_type', User::class)
                 ->where('model_id', $seeded)
                 ->delete();
 
             DB::table('model_has_roles')->insert([
                 'role_id' => $superadmin->id,
-                'model_type' => \App\Models\User::class,
+                'model_type' => User::class,
                 'model_id' => $seeded,
             ]);
         }

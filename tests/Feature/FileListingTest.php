@@ -14,9 +14,12 @@ use App\Services\Access\AccessResolver;
 use App\Services\Files\FileStorage;
 use App\Services\Files\FolderService;
 use App\Services\Files\SharingService;
+use App\Support\Roles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -195,7 +198,7 @@ class FileListingTest extends TestCase
         $this->fileIn($this->folders->rootFor($owner), $owner, 'theirs.pdf');
 
         $auditor = User::factory()->create();
-        $auditor->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('files.manage', 'web'));
+        $auditor->givePermissionTo(Permission::findOrCreate('files.manage', 'web'));
 
         $this->assertSame(1, $this->access->scopeVisible(File::query(), $auditor->fresh())->count());
     }
@@ -213,7 +216,7 @@ class FileListingTest extends TestCase
         $division = Division::factory()->create();
         $owner = User::factory()->create();
         $member = User::factory()->create(['division_id' => $division->id]);
-        $roleId = \Spatie\Permission\Models\Role::findByName(\App\Support\Roles::STAFF)->id;
+        $roleId = Role::findByName(Roles::STAFF)->id;
 
         $file = $this->fileIn($this->folders->rootFor($owner), $owner, 'shared.pdf');
         $this->sharing->share($file, GranteeType::Division, $division->id, ShareAbility::View, $owner);

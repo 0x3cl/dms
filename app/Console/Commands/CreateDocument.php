@@ -3,7 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Enums\DocumentVisibility;
+use App\Models\Document;
 use App\Models\DocumentType;
+use App\Models\Folder;
 use App\Models\User;
 use App\Services\Documents\DocumentRegistrar;
 use App\Services\Files\FileStorage;
@@ -12,6 +14,7 @@ use App\Support\SampleFile;
 use Illuminate\Console\Command;
 use Illuminate\Console\ConfirmableTrait;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Throwable;
 
 /**
@@ -273,17 +276,17 @@ class CreateDocument extends Command
     /**
      * One document, end to end, exactly as an upload screen would file it.
      *
-     * @param  \Illuminate\Support\Collection<int, DocumentType>  $types
+     * @param  Collection<int, DocumentType>  $types
      */
     private function fileOne(
         DocumentRegistrar $registrar,
         FileStorage $storage,
         User $uploader,
-        \App\Models\Folder $folder,
+        Folder $folder,
         $types,
         string $kind,
         bool $stamp = false,
-    ): \App\Models\Document {
+    ): Document {
         $title = $this->title();
         $sample = SampleFile::make($kind === 'random' ? fake()->randomElement(SampleFile::KINDS) : $kind, $title);
 

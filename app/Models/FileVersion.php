@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Contracts\StoredBytes;
+use App\Enums\DocumentStamp;
 use App\Services\Files\FilePathFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -61,7 +62,7 @@ class FileVersion extends Model implements StoredBytes
         'became_current_at' => 'datetime',
         'superseded_at' => 'datetime',
 
-        'stamp' => \App\Enums\DocumentStamp::class, ];
+        'stamp' => DocumentStamp::class, ];
 
     public function file(): BelongsTo
     {

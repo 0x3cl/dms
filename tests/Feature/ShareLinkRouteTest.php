@@ -2,13 +2,18 @@
 
 namespace Tests\Feature;
 
+use App\Enums\DocumentAction;
 use App\Enums\DocumentVisibility;
 use App\Enums\FileAbility;
 use App\Enums\FileVisibility;
 use App\Enums\ShareAbility;
 use App\Models\Document;
+use App\Models\DocumentComment;
+use App\Models\DocumentLog;
+use App\Models\File;
 use App\Models\ShareLink;
 use App\Models\User;
+use App\Notifications\PrivateDocumentShared;
 use App\Services\Access\AccessResolver;
 use App\Services\Files\FileStorage;
 use App\Services\Files\FolderService;
@@ -17,6 +22,8 @@ use App\Services\Files\SharingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -35,7 +42,7 @@ class ShareLinkRouteTest extends TestCase
         Storage::fake('public');
     }
 
-    /** @return array{0: \App\Models\File, 1: \App\Models\ShareLink, 2: User} */
+    /** @return array{0: File, 1: ShareLink, 2: User} */
     private function sharedFile(ShareAbility $ability = ShareAbility::Download, ?int $maxViews = null): array
     {
         $owner = User::factory()->create();
@@ -62,7 +69,7 @@ class ShareLinkRouteTest extends TestCase
      * against the file, so `AccessResolver::linkCovers()` is what has to decide
      * that this file is that document's.
      *
-     * @return array{0: \App\Models\Document, 1: \App\Models\File, 2: \App\Models\ShareLink}
+     * @return array{0: Document, 1: File, 2: ShareLink}
      */
     private function sharedDocument(DocumentVisibility $visibility = DocumentVisibility::Public): array
     {
@@ -391,16 +398,16 @@ class ShareLinkRouteTest extends TestCase
 
         // Including the ones nothing writes any more: a withdrawn feature's
         // rows are still in the table, and still have to render.
-        foreach (\App\Enums\DocumentAction::cases() as $action) {
-            \App\Models\DocumentLog::record($document, $action, $owner);
+        foreach (DocumentAction::cases() as $action) {
+            DocumentLog::record($document, $action, $owner);
         }
 
-        $stored = \Illuminate\Support\Facades\DB::table('document_logs')
+        $stored = DB::table('document_logs')
             ->distinct()->pluck('action');
 
         foreach ($stored as $value) {
             $this->assertNotNull(
-                \App\Enums\DocumentAction::tryFrom($value),
+                DocumentAction::tryFrom($value),
                 "The trail holds [{$value}], which no DocumentAction case backs. Removing a case does not remove the rows.",
             );
         }
@@ -455,7 +462,7 @@ class ShareLinkRouteTest extends TestCase
      */
     public function test_the_share_dialog_tags_the_people_the_restricted_term_means(): void
     {
-        \Illuminate\Support\Facades\Notification::fake();
+        Notification::fake();
 
         $owner = User::factory()->create();
         $colleague = User::factory()->create();
@@ -485,17 +492,17 @@ class ShareLinkRouteTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page->component('documents/restricted', false));
 
-        \Illuminate\Support\Facades\Notification::assertSentTo($colleague, \App\Notifications\PrivateDocumentShared::class);
+        Notification::assertSentTo($colleague, PrivateDocumentShared::class);
 
         // A diff, not a sync: changing a limit must not re-notify the people
         // already on the list.
-        \Illuminate\Support\Facades\Notification::fake();
+        Notification::fake();
         $this->actingAs($owner)->put("/documents/{$document->id}/share-links/{$link->id}", [
             'ability' => 'restricted',
             'recipients' => [$colleague->id],
             'max_views' => 5,
         ])->assertSessionHas('success');
-        \Illuminate\Support\Facades\Notification::assertNothingSent();
+        Notification::assertNothingSent();
 
         // And leaving the field out leaves the list alone, which is what
         // every other caller of this endpoint sends.
@@ -537,7 +544,7 @@ class ShareLinkRouteTest extends TestCase
 
         // Written directly, because the service refuses to mint it now.
         $link = app(SharingService::class)->createLink($document, ShareAbility::View, $owner);
-        \App\Models\ShareLink::whereKey($link->id)->update(['ability' => 'restricted']);
+        ShareLink::whereKey($link->id)->update(['ability' => 'restricted']);
         $link = $link->fresh();
 
         $this->assertTrue(
@@ -673,8 +680,8 @@ class ShareLinkRouteTest extends TestCase
         ]);
         // Something for the trail and the thread to hold, so "empty" is a
         // boundary rather than an accident of an empty document.
-        \App\Models\DocumentLog::record($document, \App\Enums\DocumentAction::Uploaded, $owner);
-        \App\Models\DocumentComment::create([
+        DocumentLog::record($document, DocumentAction::Uploaded, $owner);
+        DocumentComment::create([
             'document_id' => $document->id,
             'user_id' => $owner->id,
             'actor_name' => $owner->name,

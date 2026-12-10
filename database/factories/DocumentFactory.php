@@ -3,12 +3,13 @@
 namespace Database\Factories;
 
 use App\Enums\DocumentVisibility;
+use App\Models\Document;
 use App\Models\DocumentType;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<\App\Models\Document>
+ * @extends Factory<Document>
  */
 class DocumentFactory extends Factory
 {

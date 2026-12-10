@@ -3,6 +3,7 @@
 namespace Tests;
 
 use Database\Seeders\TestSupportSeeder;
+use Illuminate\Database\Seeder;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -18,7 +19,7 @@ abstract class TestCase extends BaseTestCase
     protected bool $seed = true;
 
     /**
-     * @var class-string<\Illuminate\Database\Seeder>
+     * @var class-string<Seeder>
      */
     protected string $seeder = TestSupportSeeder::class;
 

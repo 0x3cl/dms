@@ -5,6 +5,7 @@ namespace App\Services\Files;
 use App\Models\Document;
 use App\Models\File;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * The only place a storage path is built.
@@ -210,7 +211,7 @@ class FilePathFactory
      */
     public function scratch(string $prefix, string $extension = 'zip'): string
     {
-        return self::TMP.'/'.$prefix.'-'.\Illuminate\Support\Str::random(32).$this->normalizeExtension($extension);
+        return self::TMP.'/'.$prefix.'-'.Str::random(32).$this->normalizeExtension($extension);
     }
 
     /** `{section}/{YYYY}/{MM}`, with today standing in for a row with no date. */

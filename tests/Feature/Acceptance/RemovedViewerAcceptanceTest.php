@@ -3,9 +3,12 @@
 namespace Tests\Feature\Acceptance;
 
 use App\Enums\DocumentAction;
+use App\Enums\FileAbility;
 use App\Models\Document;
 use App\Models\DocumentType;
 use App\Models\User;
+use App\Services\Access\AccessResolver;
+use App\Services\Documents\DocumentRegistrar;
 use App\Services\Files\GuestIdentity;
 use App\Services\Files\SharingService;
 use App\Support\Roles;
@@ -294,8 +297,8 @@ class RemovedViewerAcceptanceTest extends TestCase
         $this->remove($meddler, $document, $tagged)->assertRedirect('/dashboard');
 
         $this->assertSame(1, $document->recipients()->count(), 'Somebody who is not the uploader removed a viewer.');
-        $this->assertTrue(app(\App\Services\Access\AccessResolver::class)
-            ->allows($tagged, $document->fresh(), \App\Enums\FileAbility::View));
+        $this->assertTrue(app(AccessResolver::class)
+            ->allows($tagged, $document->fresh(), FileAbility::View));
     }
 
     /** A tagged reader cannot remove the other readers. */
@@ -303,7 +306,7 @@ class RemovedViewerAcceptanceTest extends TestCase
     {
         [$document, $uploader, $tagged] = $this->scene();
         $other = User::factory()->create();
-        app(\App\Services\Documents\DocumentRegistrar::class)->tag($document, collect([$other]));
+        app(DocumentRegistrar::class)->tag($document, collect([$other]));
 
         $this->remove($tagged, $document, $other)->assertRedirect('/dashboard');
 
@@ -385,7 +388,7 @@ class RemovedViewerAcceptanceTest extends TestCase
         [$document, $uploader, $tagged] = $this->scene();
 
         $this->remove($uploader, $document, $tagged);
-        app(\App\Services\Documents\DocumentRegistrar::class)->tag($document, collect([$tagged]));
+        app(DocumentRegistrar::class)->tag($document, collect([$tagged]));
 
         $this->assertSame(1, $document->recipients()->count());
         $this->assertSame(1, $document->allRecipients()->count(), 'Re-tagging wrote a second row.');

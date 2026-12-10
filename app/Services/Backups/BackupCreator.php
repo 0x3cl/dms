@@ -2,12 +2,14 @@
 
 namespace App\Services\Backups;
 
+use App\Jobs\CreateBackup;
+
 /**
  * One target's archive writer.
  *
  * Two implementations, {@see DatabaseBackupService} and
  * {@see FileBackupService}, and the interface exists so that
- * {@see \App\Jobs\CreateBackup} is one job rather than two: everything around
+ * {@see CreateBackup} is one job rather than two: everything around
  * the work — the row, the status, the progress, the notification, the audit row,
  * the off-site copy — is identical, and only the bytes differ.
  */

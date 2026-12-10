@@ -6,6 +6,7 @@ use App\Contracts\StoredBytes;
 use App\Enums\DocumentStamp;
 use App\Enums\FileVisibility;
 use App\Models\Concerns\HasPublicId;
+use App\Services\Access\AccessResolver;
 use App\Services\Files\FilePathFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -167,7 +168,7 @@ class File extends Model implements StoredBytes
      */
     public function effectiveVisibility(): FileVisibility
     {
-        return app(\App\Services\Access\AccessResolver::class)->effectiveVisibility($this);
+        return app(AccessResolver::class)->effectiveVisibility($this);
     }
 
     /** The filename a download should be served under. */

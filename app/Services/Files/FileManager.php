@@ -15,8 +15,10 @@ use App\Models\User;
 use App\Services\Access\AccessResolver;
 use App\Services\Documents\DocumentRegistrar;
 use App\Services\Documents\QrLabelService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -832,8 +834,8 @@ class FileManager
     /**
      * Mark a set of just-trashed rows as belonging to one delete.
      *
-     * @param  \Illuminate\Database\Eloquent\Builder<covariant \Illuminate\Database\Eloquent\Model>  $query
-     * @param  \Illuminate\Support\Collection<int, int>  $ids
+     * @param  Builder<covariant \Illuminate\Database\Eloquent\Model>  $query
+     * @param  Collection<int, int>  $ids
      */
     private function stamp($query, $ids, string $batch): void
     {
@@ -899,7 +901,7 @@ class FileManager
      * lands in the same statement: `SoftDeletes::runSoftDelete` writes only
      * `deleted_at`, so an attribute set before `delete()` would not persist.
      *
-     * @param  \Illuminate\Support\Collection<int, int>  $fileIds
+     * @param  Collection<int, int>  $fileIds
      */
     private function withdrawDocumentsOf($fileIds, string $batch): void
     {
@@ -921,7 +923,7 @@ class FileManager
      * null batch is a withdrawal from before the column existed and matches
      * nothing, which is the same conservative answer.
      *
-     * @param  \Illuminate\Support\Collection<int, int>  $fileIds
+     * @param  Collection<int, int>  $fileIds
      */
     private function reinstateDocumentsOf($fileIds, ?string $batch): void
     {

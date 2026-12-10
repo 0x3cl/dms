@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\ProfileImageService;
+use App\Support\Roles;
 use Database\Seeders\StaffSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -161,7 +162,7 @@ class AvatarTest extends TestCase
         $this->assertNotNull($staff->section_id);
         $this->assertNotNull($staff->division_id);
         $this->assertSame('Maria Santos', $staff->name);
-        $this->assertTrue($staff->hasRole(\App\Support\Roles::STAFF));
+        $this->assertTrue($staff->hasRole(Roles::STAFF));
     }
 
     /*

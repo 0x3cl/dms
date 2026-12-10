@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Backups\BackupArchive;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -94,7 +95,7 @@ class BackupSetting extends Model
     public function scheduledTargets(): array
     {
         return array_values(array_intersect(
-            \App\Services\Backups\BackupArchive::TARGETS,
+            BackupArchive::TARGETS,
             $this->targets ?? ['database'],
         ));
     }

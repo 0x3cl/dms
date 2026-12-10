@@ -34,6 +34,8 @@ use App\Support\Roles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use RuntimeException;
 use Tests\TestCase;
 use ZipArchive;
@@ -145,7 +147,7 @@ class DocumentEditorTest extends TestCase
         try {
             file_put_contents($path, (string) Storage::disk(FileStorage::DISK)->get($file->storage_path));
 
-            $zip = new \ZipArchive;
+            $zip = new ZipArchive;
 
             if ($zip->open($path) !== true) {
                 return false;
@@ -1422,14 +1424,14 @@ class DocumentEditorTest extends TestCase
         // Written past the bound deliberately, which means going round
         // `EditorGrid` — it is the gate, so a grid that came through it could
         // never be this big.
-        $book = new \PhpOffice\PhpSpreadsheet\Spreadsheet;
+        $book = new Spreadsheet;
         $sheet = $book->getActiveSheet();
 
         foreach ($cells as $address => $cell) {
             $sheet->setCellValue($address, $cell['v']);
         }
 
-        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($path);
+        (new Xlsx($book))->save($path);
         $book->disconnectWorksheets();
 
         $file = app(FileStorage::class)->store(

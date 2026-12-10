@@ -11,6 +11,7 @@ use App\Models\DocumentType;
 use App\Models\File;
 use App\Models\Folder;
 use App\Models\User;
+use App\Services\Files\FileManager;
 use App\Services\Files\FileStorage;
 use App\Services\Files\FolderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -288,7 +289,7 @@ class AuditCoverageAcceptanceTest extends TestCase
         $storage->shouldReceive('delete')->andThrow(new \RuntimeException('disk is read-only'));
 
         try {
-            app(\App\Services\Files\FileManager::class)->purge($user->fresh(), $file->fresh());
+            app(FileManager::class)->purge($user->fresh(), $file->fresh());
             $this->fail('The purge was expected to fail.');
         } catch (\RuntimeException) {
             // Re-thrown untouched, so the caller answers exactly as it did.

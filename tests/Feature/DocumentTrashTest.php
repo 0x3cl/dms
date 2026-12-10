@@ -6,6 +6,7 @@ use App\Models\Document;
 use App\Models\DocumentType;
 use App\Models\File;
 use App\Models\User;
+use App\Services\Files\FolderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -286,7 +287,7 @@ class DocumentTrashTest extends TestCase
 
         // A folder of the person's own: a register upload lands at the top of
         // their storage now, so there is no folder to borrow.
-        $folders = app(\App\Services\Files\FolderService::class);
+        $folders = app(FolderService::class);
         $folder = $folders->create($uploader, $folders->rootFor($uploader), 'Memoranda');
 
         $this->actingAs($uploader)

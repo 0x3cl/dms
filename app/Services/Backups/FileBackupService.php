@@ -2,6 +2,8 @@
 
 namespace App\Services\Backups;
 
+use App\Services\Files\ArchiveService;
+use App\Services\Files\FilePathFactory;
 use App\Services\Files\FileStorage;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -23,7 +25,7 @@ use ZipArchive;
  * archives — so without naming its own folder, every run would swallow every
  * earlier run. Here the archives live on a disk of their own, rooted outside
  * both source trees, so an archive *cannot* appear in its own listing. That is
- * the same shape of argument {@see \App\Services\Files\FilePathFactory} makes
+ * the same shape of argument {@see FilePathFactory} makes
  * about path traversal: there is nothing to filter, because there is nothing to
  * filter out.
  *
@@ -32,7 +34,7 @@ use ZipArchive;
  *
  * ## Nothing here is reusable from ArchiveService, deliberately
  *
- * {@see \App\Services\Files\ArchiveService} exists to make *extraction* safe: it
+ * {@see ArchiveService} exists to make *extraction* safe: it
  * never calls `extractTo()` and regenerates every path, because a path inside an
  * archive is attacker-controlled. This writes paths we generated into entries we
  * name, which is the opposite problem — so the two share the `ZipArchive`

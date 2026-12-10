@@ -2,6 +2,7 @@
 
 namespace App\Enums;
 
+use App\Models\File;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -86,8 +87,8 @@ enum FileCategory: string
      * Archives. `Other` is expressed as "none of the known extensions", so a
      * format nobody enumerated still turns up somewhere.
      *
-     * @param  Builder<\App\Models\File>  $query
-     * @return Builder<\App\Models\File>
+     * @param  Builder<File>  $query
+     * @return Builder<File>
      */
     public function scope(Builder $query): Builder
     {

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\FileVisibility;
+use App\Http\Controllers\FileManagerController;
 use App\Models\File;
 use App\Models\User;
 use App\Services\Files\FileStorage;
@@ -364,7 +365,7 @@ class BrowseEverywhereTest extends TestCase
     {
         $this->assertNotSame(
             26,
-            strlen(\App\Http\Controllers\FileManagerController::EVERY_OWNER),
+            strlen(FileManagerController::EVERY_OWNER),
             'The accounts-root sentinel is the length of a public_id and could collide with one.',
         );
 

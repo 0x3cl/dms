@@ -14,6 +14,7 @@ use App\Models\Folder;
 use App\Models\ItemShare;
 use App\Models\Section;
 use App\Models\User;
+use App\Services\Files\FileEventRecorder;
 use App\Services\Files\FileManager;
 use App\Services\Files\FileStorage;
 use App\Services\Files\FolderService;
@@ -22,6 +23,7 @@ use App\Services\Files\SharingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 /**
@@ -229,7 +231,7 @@ class DataIntegrityTest extends TestCase
         $successor = User::factory()->create(['first_name' => 'Ben', 'last_name' => 'Santos']);
         $file = $this->fileFor($leaver);
 
-        app(\App\Services\Files\FileEventRecorder::class)
+        app(FileEventRecorder::class)
             ->record(ActivityAction::Downloaded, $file, $leaver);
 
         app(OwnershipTransferService::class)->transfer($leaver, $successor, $leaver);
@@ -294,7 +296,7 @@ class DataIntegrityTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         app(OwnershipTransferService::class)->transfer($user, $user, $user);
     }
 
@@ -501,9 +503,9 @@ class DataIntegrityTest extends TestCase
          * sweep that stopped asking would start collecting ordinary files
          * somebody uploaded and never tracked.
          */
-        $legacy = app(\App\Services\Files\FolderService::class)->create(
+        $legacy = app(FolderService::class)->create(
             $user,
-            app(\App\Services\Files\FolderService::class)->rootFor($user),
+            app(FolderService::class)->rootFor($user),
             'Tracked Documents '.now()->year,
         );
 

@@ -9,6 +9,7 @@ use App\Models\UploadSetting;
 use App\Models\User;
 use App\Services\Files\FolderService;
 use App\Support\FileTypes;
+use Database\Seeders\UploadSettingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -193,7 +194,7 @@ class UploadPolicyTest extends TestCase
 
         $this->assertSame([], $this->policy()->fresh()->allowed_extensions);
 
-        $this->seed(\Database\Seeders\UploadSettingSeeder::class);
+        $this->seed(UploadSettingSeeder::class);
 
         $this->assertContains('xlsx', $this->policy()->fresh()->allowed_extensions);
         $this->assertSame(1, UploadSetting::query()->count(), 'Repairing must not add a second policy.');
@@ -204,7 +205,7 @@ class UploadPolicyTest extends TestCase
     {
         $this->policy()->update(['allowed_types' => $this->types(['pdf' => 2048])]);
 
-        $this->seed(\Database\Seeders\UploadSettingSeeder::class);
+        $this->seed(UploadSettingSeeder::class);
 
         $this->assertSame(['pdf'], $this->policy()->fresh()->allowed_extensions);
     }
