@@ -225,13 +225,13 @@ export default defineComponent({
         };
     },
     template: `
-    <Head title="Browse Storage" />
-    <AdminShell active="files-browse" title="Browse Storage">
+    <Head title="Browse Buckets" />
+    <AdminShell active="files-browse" title="Browse Buckets">
         <Card>
             <div>
-                <p class="text-xs font-bold uppercase tracking-[.18em] text-[#07559e]">Storage</p>
-                <h2 class="mt-1 text-2xl font-bold uppercase tracking-wide text-slate-900">All storage</h2>
-                <p class="mt-1 text-slate-600">Every account is a folder, yours among them. Open one to walk its storage — only accounts holding something you may open appear here, and only those items are listed.</p>
+                <p class="text-xs font-bold uppercase tracking-[.18em] text-[#07559e]">Buckets</p>
+                <h2 class="mt-1 text-2xl font-bold uppercase tracking-wide text-slate-900">All buckets</h2>
+                <p class="mt-1 text-slate-600">Every account has a bucket, yours among them. Open one to walk it — only buckets holding something you may open appear here, and only those items are listed.</p>
             </div>
 
             <!-- A <span> and a <div>, never a <label>: SearchableSelect's
@@ -327,16 +327,16 @@ export default defineComponent({
                                     <p class="mt-1 truncate text-xs text-slate-500">{{ holdingsOf(account) }}</p>
                                 </Link>
                                 <div class="mt-auto flex min-h-7 flex-wrap items-center gap-1.5">
-                                    <!-- "Your storage" rather than a bare
+                                    <!-- "Your bucket" rather than a bare
                                          "You": the badge names what the card
-                                         opens, and it replaces the Storage
+                                         opens, and it replaces the Bucket
                                          badge rather than sitting beside it,
                                          because two badges saying the same
                                          noun is noise on the one card
                                          somebody already recognises. -->
                                     <Badge :tone="account.you ? 'emerald' : 'sky'">
                                         <i :class="account.you ? 'fa-solid fa-user mr-1.5' : 'fa-solid fa-folder-open mr-1.5'" aria-hidden="true"></i>
-                                        {{ account.you ? 'Your storage' : 'Storage' }}
+                                        {{ account.you ? 'Your bucket' : 'Bucket' }}
                                     </Badge>
                                     <Badge v-if="account.closed" tone="slate">Closed account</Badge>
                                 </div>

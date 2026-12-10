@@ -1,6 +1,7 @@
 import { defineComponent, onBeforeUnmount, nextTick, ref, watch } from 'vue';
 import FilePreviewPane from './FilePreviewPane';
 import useCloseOnTutorial from '../composables/useCloseOnTutorial';
+import { rememberEditorOrigin } from '../editorReturn';
 
 /**
  * A document preview filling the whole viewport.
@@ -50,7 +51,7 @@ export default defineComponent({
         /**
          * The server's descriptor:
          * { mode, name, src, viewer_url, viewer_unreachable, renders_locally,
-         * download_url, can_download, size }.
+         * download_url, can_download, editor_url, size }.
          * Null while it is being fetched.
          */
         file: { type: Object, default: null },
@@ -188,7 +189,7 @@ export default defineComponent({
             document.removeEventListener('keydown', onKeydown);
         });
 
-        return { close, panel, togglePanel };
+        return { close, panel, togglePanel, rememberEditorOrigin };
     },
     template: `
     <Transition
@@ -231,6 +232,19 @@ export default defineComponent({
                              lands on. -->
                         <a v-if="versionsHref" :href="versionsHref" class="ml-2 inline-flex items-center gap-2 rounded-lg border border-white/30 px-3 py-2 text-sm font-bold text-white transition hover:bg-white/10">
                             <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Show versions
+                        </a>
+                        <!-- Edit, where the server says this reader may.
+                             The server's own URL rather than a check in this
+                             template: whether a format can be edited without
+                             losing what the editor cannot hold is
+                             DocumentEditor's answer, and a page working it out
+                             for itself is a page offering a door somebody
+                             loses work behind.
+
+                             A real navigation, not a modal: editing is work
+                             measured in minutes and needs the window. -->
+                        <a v-if="file?.editor_url" :href="file.editor_url" @click="rememberEditorOrigin(file.editor_url)" class="ml-2 inline-flex items-center gap-2 rounded-lg border border-white/30 px-3 py-2 text-sm font-bold text-white transition hover:bg-white/10">
+                            <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Edit
                         </a>
                         <a v-if="file?.can_download" :href="file.download_url" class="ml-2 inline-flex items-center gap-2 rounded-lg bg-[#00aeef] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#009bd8]">
                             <i class="fa-solid fa-download" aria-hidden="true"></i>Download

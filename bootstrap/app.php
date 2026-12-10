@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\HoldTheOpenEditor;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -31,6 +32,39 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
+
+        /*
+         * **The document editor's requests are not trimmed, and empty is not
+         * turned into null.**
+         *
+         * Both of those middleware are right for a form field and wrong for a
+         * *document*. `TrimStrings` strips the trailing newline every text file
+         * ends with, so opening a `.txt` and saving it unchanged rewrote the
+         * file — and `ConvertEmptyStringsToNull` turns a document somebody
+         * deliberately cleared into a null that reads as "no body was sent".
+         * The editor's whole promise is that what it holds is what the file
+         * holds, and neither of those can be true while the framework is
+         * reshaping the payload on the way in.
+         *
+         * Scoped to the editor's own routes rather than exempting a key name
+         * globally: `body` is an ordinary field elsewhere — a comment, a
+         * remark — where trimming is exactly what should happen.
+         */
+        /*
+         * An unsaved edit holds the application on its own page.
+         *
+         * Appended to the web group rather than named on a route, because
+         * the point of it is every route *except* the editor's own — a list
+         * that cannot be maintained by hand. See HoldTheOpenEditor for why
+         * this is on the server as well as in the page, and for the three
+         * things that stop it becoming a lockout.
+         */
+        $middleware->web(append: [HoldTheOpenEditor::class]);
+
+        $editorRequest = fn ($request) => $request->is('files/editor/*');
+
+        $middleware->trimStrings([$editorRequest]);
+        $middleware->convertEmptyStringsToNull([$editorRequest]);
 
         // Route-level permission gates. Every module route carries one; see
         // App\Support\Modules for the vocabulary and routes/web.php for the

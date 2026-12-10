@@ -107,6 +107,11 @@ class ActivityLog extends Model
      *
      * A file shows the name the person would recognise; a document shows its
      * tracking code, because that is what is printed on the paper.
+     *
+     * A backup shows its archive's filename, which carries the moment it was
+     * taken and whether it was asked for or scheduled — and falls back to the
+     * run's id, because a run that **failed** has no archive and is exactly the
+     * row somebody is looking for.
      */
     private static function labelFor(Model $subject): ?string
     {
@@ -114,6 +119,8 @@ class ActivityLog extends Model
             $subject instanceof File => $subject->downloadName(),
             $subject instanceof Folder => $subject->name,
             $subject instanceof Document => $subject->code,
+            $subject instanceof BackupRun => $subject->filename() ?? "backup #{$subject->id}",
+            $subject instanceof BackupSetting => 'Backup schedule',
             default => null,
         };
     }

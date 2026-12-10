@@ -3,11 +3,14 @@
 use App\Http\Controllers\AccessRequestController;
 use App\Http\Controllers\ActivityTrailController;
 use App\Http\Controllers\AvatarController;
+use App\Http\Controllers\BackupController;
+use App\Http\Controllers\CloudBackupController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DependencyController;
 use App\Http\Controllers\DivisionController;
 use App\Http\Controllers\DocumentCommentController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\DocumentEditorController;
 use App\Http\Controllers\DocumentLogController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\DocumentTypeGroupController;
@@ -232,6 +235,18 @@ Route::middleware(['auth'])->group(function () {
     });
     Route::middleware('permission:users.delete')->group(function () {
         Route::delete('users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+        /*
+         * The two ways out of a closed account, and both bind
+         * `withTrashed()` — without it the model binding hides every subject
+         * these exist to reach. They are on `users.delete` rather than on a
+         * grant of their own, because reopening and erasing are the close's
+         * own consequences: whoever may close an account is who answers for
+         * it afterwards.
+         */
+        Route::post('users/{user}/restore', [UserController::class, 'restore'])
+            ->withTrashed()->name('users.restore');
+        Route::delete('users/{user}/purge', [UserController::class, 'purge'])
+            ->withTrashed()->name('users.purge');
         Route::get('users/{user}/dependencies', [DependencyController::class, 'user'])
             ->name('users.dependencies');
     });
@@ -487,6 +502,49 @@ Route::middleware(['auth'])->group(function () {
          * document's uploader swap its bytes — lives in FileManager::replace().
          */
         Route::post('/files/replace', [FileActionController::class, 'replace'])->name('files.replace');
+
+        /*
+         * The document editor: one page, and the two saves it offers.
+         *
+         * `files.edit` is the right grant and no new one is added — what is
+         * gated here is altering an item that already exists, which is exactly
+         * what this route's own comment above says that permission names. The
+         * per-item rule is `FileManager::mayReplace()`, asked through
+         * `DocumentEditor`, so editing and replacing can never answer
+         * differently about the same file.
+         *
+         * **The two literal segments precede `{file}`**, and `{file}` is
+         * constrained to a 26-character identifier, so `/files/editor/draft`
+         * cannot be read as a file called "draft" — the same rule the
+         * documents block states for `documents/{document}`. The constraint
+         * also keeps this clear of `/files/{owner}/{file}`, which is
+         * registered outside the auth group below.
+         */
+        Route::post('/files/editor/draft', [DocumentEditorController::class, 'draft'])->name('files.editor.draft');
+        Route::delete('/files/editor/draft', [DocumentEditorController::class, 'discard'])->name('files.editor.discard');
+        // Lets go of the hold an open edit has on the rest of the
+        // application, keeping the draft. See HoldTheOpenEditor.
+        Route::post('/files/editor/release', [DocumentEditorController::class, 'release'])->name('files.editor.release');
+        Route::post('/files/editor/save', [DocumentEditorController::class, 'commit'])->name('files.editor.commit');
+        /*
+         * The pictures a document holds while it is being edited.
+         *
+         * Both sit in this group rather than under `files.read`, and that is
+         * the narrower answer rather than an oversight: an editor image URL
+         * exists only inside the editor — a committed document carries its
+         * pictures *inside* the `.docx`, so no reader of a version ever meets
+         * one — and the editor is reached by `files.edit`. The per-item rule
+         * is still `AccessResolver` against the **file**, asked in the
+         * controller, because a module permission says the capability exists
+         * and never which document it applies to.
+         */
+        Route::post('/files/editor/image', [DocumentEditorController::class, 'uploadImage'])->name('files.editor.image.store');
+        Route::get('/files/editor/image/{image}', [DocumentEditorController::class, 'image'])
+            ->where('image', '[A-Za-z0-9]{26}')
+            ->name('files.editor.image');
+        Route::get('/files/editor/{file}', [DocumentEditorController::class, 'show'])
+            ->where('file', '[A-Za-z0-9]{26}')
+            ->name('files.editor');
         Route::post('/files/revert', [FileActionController::class, 'revert'])->name('files.revert');
         Route::post('/files/move', [FileActionController::class, 'move'])->name('files.move');
         Route::post('/files/restore', [FileActionController::class, 'restore'])->name('files.restore');
@@ -624,6 +682,85 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware('permission:upload-settings.write')
         // No `{setting}`: there is one policy, so the URL has nothing to name.
         ->match(['put', 'patch'], '/upload-settings', [UploadSettingController::class, 'update'])->name('upload-settings.update');
+
+    /*
+     * Backups: the schedule, the archives, and what becomes of them.
+     *
+     * Five grants rather than two, because the acts are not alike. `read` opens
+     * the page; `write` edits the schedule and the retention window; `create`
+     * spends CPU and disk now; `delete` erases a copy nothing else holds; and
+     * `download` walks out with every row in the application in one file, which
+     * is not the same grant as being allowed to look at the page listing it.
+     *
+     * None of them is in the `Staff` floor, and this is the one module whose
+     * permissions a role can hold without being SUPERADMIN only because an
+     * office may want somebody who takes backups and cannot read them.
+     */
+    Route::middleware('permission:backups.read')
+        ->get('/backups', [BackupController::class, 'index'])->name('backups.index');
+
+    Route::middleware('permission:backups.write')
+        // No `{setting}`: there is one schedule, so the URL has nothing to name.
+        ->match(['put', 'patch'], '/backups', [BackupController::class, 'update'])->name('backups.update');
+
+    Route::middleware('permission:backups.create')->group(function () {
+        Route::post('/backups', [BackupController::class, 'store'])->name('backups.store');
+        /*
+         * Catching a date folder up by hand. Gated on `backups.create` rather
+         * than `cloud-backup.write`: *whether* an archive gets an off-site copy
+         * is this module's question, and *where it goes* is the other's.
+         */
+        Route::post('/backups/sync-to-drive', [BackupController::class, 'syncToDrive'])->name('backups.syncToDrive');
+    });
+
+    Route::middleware('permission:backups.delete')->group(function () {
+        /*
+         * The confirmation code is minted behind the same permission as the act
+         * it confirms. `/files/confirm-code` would have done the job except that
+         * it is gated on `files.delete`, so a backups administrator's codes
+         * would have depended on a checkbox in another module.
+         */
+        Route::post('/backups/confirm-code', [BackupController::class, 'confirmCode'])->name('backups.confirmCode');
+        Route::post('/backups/delete', [BackupController::class, 'destroy'])->name('backups.delete');
+    });
+
+    /*
+     * Declared last, and the only route here carrying wildcards — so the
+     * literal-before-wildcard rule this file keeps is satisfied by position as
+     * well as by the `download` segment every one of them sits under.
+     *
+     * The patterns are narrowed on the route *and* the assembled path is matched
+     * against BackupArchive::PATH_PATTERN in the controller before the disk is
+     * touched. Two checks of one thing, deliberately: a filename holds dots.
+     */
+    Route::middleware('permission:backups.download')
+        ->get('/backups/download/{type}/{date}/{filename}', [BackupController::class, 'download'])
+        ->where(['type' => 'manual|auto', 'date' => '[0-9]{4}-[0-9]{2}-[0-9]{2}', 'filename' => '[A-Za-z0-9._-]+'])
+        ->name('backups.download');
+
+    /*
+     * Cloud Backup — the Google account archives are mirrored to.
+     *
+     * Its own module because it is a credential rather than a schedule: this
+     * decides *where* copies go and whether there is anywhere to put them.
+     */
+    Route::middleware('permission:cloud-backup.read')
+        ->get('/cloud-backup', [CloudBackupController::class, 'index'])->name('cloud-backup.index');
+
+    Route::middleware('permission:cloud-backup.write')->group(function () {
+        Route::match(['put', 'patch'], '/cloud-backup', [CloudBackupController::class, 'update'])->name('cloud-backup.update');
+        /*
+         * Both GET, and both reached by a top-level navigation rather than an
+         * Inertia visit: `connect` answers with a redirect to accounts.google.com,
+         * and a browser refuses to let an XHR follow a cross-origin redirect.
+         * `callback` is where Google sends the browser back, so it answers with
+         * a redirect and a flash rather than an Inertia response.
+         */
+        Route::get('/cloud-backup/connect', [CloudBackupController::class, 'connect'])->name('cloud-backup.connect');
+        Route::get('/cloud-backup/callback', [CloudBackupController::class, 'callback'])->name('cloud-backup.callback');
+        Route::post('/cloud-backup/test', [CloudBackupController::class, 'test'])->name('cloud-backup.test');
+        Route::delete('/cloud-backup/connection', [CloudBackupController::class, 'disconnect'])->name('cloud-backup.disconnect');
+    });
 
     /*
      * Everything that has happened to a file or folder. Its own permission,

@@ -42,8 +42,15 @@ trait HasPublicId
      * A collision is vanishingly unlikely at 155 bits, but a duplicate here
      * would surface as a failed insert on an unrelated save, so it is cheaper
      * to check than to debug.
+     *
+     * Public, because a storage path is derived from the identifier and
+     * therefore has to be known **before** the row is saved — the order
+     * `FileStorage::store()` already takes, and the property that keeps every
+     * path in this application derived from something it generated rather
+     * than from anything a person typed. The `creating` hook above still
+     * covers every caller that does not care.
      */
-    private static function freshPublicId(): string
+    public static function freshPublicId(): string
     {
         do {
             $candidate = Str::random(26);

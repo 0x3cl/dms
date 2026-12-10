@@ -67,6 +67,51 @@ return [
             'throw' => true,
         ],
 
+        /*
+         * Database dumps and storage archives.
+         *
+         * A disk of its own, and three reasons it is not the `documents` disk.
+         *
+         * `files:purge --disk` walks that disk and deletes every byte no row
+         * points at — which is exactly what an archive is, so a dump stored
+         * there would be swept away by the command whose whole job is to be
+         * safe. The `local` disk is no better: it is rooted at
+         * storage_path('app'), which *contains* both upload trees, so an
+         * archive written there would end up inside the next storage archive.
+         * And keeping it separate means the storage archive structurally
+         * cannot contain the archive folder, so there is no deny list for
+         * anybody to keep in step.
+         *
+         * Private, with no entry in `links` below: an archive is every row in
+         * the application in one file, and the one route that serves one checks
+         * a permission and matches the requested name against
+         * BackupArchive::PATH_PATTERN first.
+         *
+         * `throw => true`, for the reason the documents disk gives: a silent
+         * `false` on a failed write is how a backup nobody took turns into a
+         * confusing absence weeks later, when somebody needs it.
+         */
+        'backups' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/backups'),
+            'visibility' => 'private',
+            'throw' => true,
+        ],
+
+        /*
+         * The off-site mirror. Registered lazily by a `Storage::extend` call in
+         * AppServiceProvider, so nothing here is resolved — and no Google
+         * library is touched — until something actually asks for this disk.
+         *
+         * Its credentials are a database row rather than env, because the
+         * account is connected by an administrator through an OAuth consent
+         * screen; see App\Models\GoogleDriveSetting.
+         */
+        'google' => [
+            'driver' => 'google',
+            'throw' => true,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

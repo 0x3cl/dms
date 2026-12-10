@@ -160,7 +160,21 @@ export default defineComponent({
                     </button>
                 </div>
                 <h2 id="confirm-action-title" class="mt-5 text-2xl font-bold text-slate-900 uppercase tracking-wide">{{ title }}</h2>
-                <p v-if="message" class="mt-2 leading-7 text-slate-600">{{ message }}</p>
+                <!--
+                     The sentence under the title, as text or as markup.
+
+                     A slot rather than a second prop, and it lives **here**
+                     rather than in the scrolling region below: what is being
+                     decided has to stay on screen for the whole of the
+                     decision, which is the rule this three-region card
+                     exists to keep. The plain message prop is the fallback, so
+                     every dialog that does not care is untouched; one that
+                     needs to put the weight on a single value — the version
+                     number a save is about to write — overrides it.
+                -->
+                <p v-if="message || $slots.message" class="mt-2 leading-7 text-slate-600">
+                    <slot name="message">{{ message }}</slot>
+                </p>
                 </div>
 
                 <!-- The only part that scrolls. min-h-0 is what lets it: a
@@ -211,7 +225,18 @@ export default defineComponent({
                 <div v-if="$slots.default" class="mt-4"><slot /></div>
                 </div>
 
-                <div class="shrink-0 flex flex-wrap justify-end gap-3 px-7 pb-7 pt-6 sm:px-9 sm:pb-9">
+                <div class="shrink-0 flex flex-wrap items-center justify-end gap-3 px-7 pb-7 pt-6 sm:px-9 sm:pb-9">
+                    <!--
+                         A dialog's own secondary action — Clear filters, and
+                         nothing that commits anything — set against the two
+                         answers rather than left at the bottom of the
+                         scrolling body, where it reads as the last of the
+                         controls above it rather than as a way out of them.
+                         An auto left margin keeps it on the opposite edge, so the
+                         button that discards and the button that applies stay
+                         exactly where every other dialog here puts them.
+                    -->
+                    <div v-if="$slots.actions" class="mr-auto"><slot name="actions" /></div>
                     <button v-if="cancelLabel !== null" type="button" class="rounded-lg border border-slate-300 px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50" :disabled="processing" @click="$emit('close')">  {{ cancelLabel }}  </button>
                     <button type="button" class="rounded-lg px-5 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60" :class="toneClasses.button" :disabled="processing || confirmDisabled" @click="$emit('confirm')">  {{ processing ? (progress !== null ? 'Uploading… ' + progress + '%' : 'Please Wait…') : confirmLabel }}  </button>
                 </div>

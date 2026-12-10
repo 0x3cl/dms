@@ -162,7 +162,24 @@ final class SampleFile
                 .'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
                 ."<w:p><w:r><w:t>{$body}</w:t></w:r></w:p>"
                 .'<w:p><w:r><w:t>Sample document generated for development.</w:t></w:r></w:p>'
-                .'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>'
+                /*
+                 * A page size **and its margins**. A section carrying only
+                 * `pgSz` is valid OOXML and is not a document anybody has
+                 * ever produced: Word writes `pgMar` into every section it
+                 * creates, and a renderer that honours the file — which
+                 * `docx-preview` does — draws the text hard against all four
+                 * edges of the sheet when it is absent. That read as a broken
+                 * preview and was a broken *sample*; the fix belongs here
+                 * rather than in the renderer, because inventing a margin for
+                 * a document that declares none is the renderer deciding how
+                 * somebody's document is laid out.
+                 *
+                 * A4 at 1440 twips — one inch — on every side, which is
+                 * Word's own default.
+                 */
+                .'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+                .'<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>'
+                .'</w:sectPr>'
                 .'</w:body></w:document>',
         ]);
     }

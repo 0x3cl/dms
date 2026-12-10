@@ -36,6 +36,25 @@ enum NotificationKind: string
     case AccessGranted = 'access_granted';
     case AccessDeclined = 'access_declined';
 
+    /*
+     * A backup finished, or did not — and the same pair again for its off-site
+     * copy, which is a separate event with a separate failure.
+     *
+     * These are in the bell rather than on the Backups page alone because the
+     * person who asked for a backup has walked away from that page by the time
+     * it finishes, and the one who did not ask for it — a scheduled run that
+     * failed at two in the morning — is never on it. A backup that silently did
+     * not happen is the only kind of failure this module can have that nobody
+     * notices until it matters.
+     *
+     * Only an administrator holding `backups.read` ever receives one; see
+     * App\Jobs\Concerns\AnnouncesBackupRun::recipients().
+     */
+    case BackupReady = 'backup_ready';
+    case BackupFailed = 'backup_failed';
+    case BackupCopied = 'backup_copied';
+    case BackupCopyFailed = 'backup_copy_failed';
+
     /** The short word the bell puts above the sentence. */
     public function label(): string
     {
@@ -44,6 +63,10 @@ enum NotificationKind: string
             self::AccessRequested => 'Access requested',
             self::AccessGranted => 'Access granted',
             self::AccessDeclined => 'Access declined',
+            self::BackupReady => 'Backup ready',
+            self::BackupFailed => 'Backup failed',
+            self::BackupCopied => 'Copied off-site',
+            self::BackupCopyFailed => 'Off-site copy failed',
         };
     }
 
@@ -54,6 +77,10 @@ enum NotificationKind: string
             self::AccessRequested => 'fa-solid fa-user-clock',
             self::AccessGranted => 'fa-solid fa-lock-open',
             self::AccessDeclined => 'fa-solid fa-circle-xmark',
+            self::BackupReady => 'fa-solid fa-shield-halved',
+            self::BackupFailed => 'fa-solid fa-triangle-exclamation',
+            self::BackupCopied => 'fa-brands fa-google-drive',
+            self::BackupCopyFailed => 'fa-solid fa-cloud-arrow-up',
         };
     }
 
@@ -74,6 +101,17 @@ enum NotificationKind: string
             self::AccessRequested => 'bg-amber-100 text-amber-600',
             self::AccessGranted => 'bg-emerald-100 text-emerald-600',
             self::AccessDeclined => 'bg-rose-100 text-rose-600',
+            /*
+             * A finished backup is a yes, so it is green, and a copy reaching
+             * the off-site account is something arriving rather than something
+             * completing — blue, like a document arriving for you. Both failures
+             * are rose, which is the one place these four part company with the
+             * "waiting on you" reading of amber: a failed backup is not waiting
+             * on anybody, it is a no.
+             */
+            self::BackupReady => 'bg-emerald-100 text-emerald-600',
+            self::BackupCopied => 'bg-sky-100 text-[#07559e]',
+            self::BackupFailed, self::BackupCopyFailed => 'bg-rose-100 text-rose-600',
         };
     }
 }

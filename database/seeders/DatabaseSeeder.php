@@ -43,6 +43,7 @@ class DatabaseSeeder extends Seeder
         $this->call(DocumentTypeSeeder::class);
         $this->call(RolePermissionSeeder::class);
         $this->call(UploadSettingSeeder::class);
+        $this->call(BackupSettingSeeder::class);
         $this->call(StaffSeeder::class);
         $admin = User::firstOrCreate(
             ['employee_id' => '826'],

@@ -118,6 +118,29 @@ class FilePathFactory
     }
 
     /**
+     * An image placed in a document by the editor — **beside the bytes it
+     * will be written into**.
+     *
+     * The same directory as the file's own bytes, its versions and its
+     * thumbnails, taking the **file's** month rather than the month the image
+     * was pasted, for the reason every other artefact here does: everything
+     * one file occupies on disk stays one directory listing, which is what
+     * makes a month a backup unit and an archive unit.
+     *
+     * The stem names both rows — the file it belongs to and the image itself
+     * — so a directory listing says which document an orphan came from
+     * without a join, and two images in one document cannot collide. No part
+     * of it comes from the upload: the name somebody's camera chose survives
+     * as metadata and never as a path, which is the property that makes the
+     * whole scheme safe rather than sanitised.
+     */
+    public function editorImageFor(File $file, string $imagePublicId, string $extension): string
+    {
+        return $this->in(self::FILES, $file->created_at)
+            .'/'.$file->public_id.'-img-'.$imagePublicId.$this->normalizeExtension($extension);
+    }
+
+    /**
      * A document's QR label — **in the same directory as the bytes it
      * labels**.
      *

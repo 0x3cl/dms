@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Division;
 use App\Models\Section;
 use App\Models\User;
+use App\Services\Files\DeletionConfirmation;
 use App\Services\Files\OwnershipTransferService;
 use App\Services\ProfileImageService;
 use App\Support\Roles;
@@ -35,6 +36,7 @@ class UserController extends Controller
     public function __construct(
         private readonly OwnershipTransferService $transfers,
         private readonly ProfileImageService $images,
+        private readonly DeletionConfirmation $confirmation,
     ) {}
 
     public function index(Request $request): Response
@@ -44,8 +46,23 @@ class UserController extends Controller
         $section = $request->integer('section') ?: null;
         $role = $request->string('role')->toString();
 
+        /*
+         * Open accounts, or the closed ones.
+         *
+         * Closing is a soft delete and always was — the row stays, everything
+         * it owns still knows who owns it, and the audit trail still names
+         * it. What was missing was a screen: a closed account appeared
+         * nowhere, so reopening one meant a hand-written UPDATE and the
+         * dialog's promise that nothing was deleted was true of the table and
+         * unverifiable from the application. It is a tab and not a second
+         * page, for the reason the register's Deleted tab is one: which
+         * subset of a list somebody wants is a filter.
+         */
+        $status = $request->string('status')->toString() === 'closed' ? 'closed' : 'open';
+
         return Inertia::render('users/index', [
             'users' => User::query()
+                ->when($status === 'closed', fn ($query) => $query->onlyTrashed())
                 ->with(['division:id,name', 'section:id,name', 'roles:id,name'])
                 ->matching($search)
                 ->when($section, fn ($query) => $query->where('section_id', $section))
@@ -61,7 +78,12 @@ class UserController extends Controller
                 'search' => $search,
                 'section' => $section,
                 'role' => $role,
+                'status' => $status,
             ],
+            // Only when there is one, exactly as the register's Deleted tab
+            // appears only when something is withdrawn: a tab that is always
+            // empty is a tab people learn to ignore.
+            'closed_count' => User::onlyTrashed()->count(),
         ]);
     }
 
@@ -236,6 +258,73 @@ class UserController extends Controller
             : 'Account closed.';
 
         return to_route('users.index')->with('success', $message);
+    }
+
+    /**
+     * Reopen a closed account.
+     *
+     * The other half of a soft delete, and the reason closing can be offered
+     * as a reversible act at all: the row, its role, its office and
+     * everything it owns were never touched, so this is one column cleared.
+     * Nothing is handed back, because nothing was taken away — a transfer
+     * made at closing time is a transfer, and reopening the account does not
+     * unmake somebody else's ownership of the files they have been working on
+     * since.
+     */
+    public function restore(Request $request, User $user): RedirectResponse
+    {
+        if (! $user->trashed()) {
+            return back()->with('error', 'That account is already open.');
+        }
+
+        $user->restore();
+
+        return back()->with('success', $user->name.' can sign in again.');
+    }
+
+    /**
+     * Erase a closed account for good.
+     *
+     * Only out of the closed list, exactly as a file purge is only out of the
+     * trash: erasing a live account would be a delete with no step between it
+     * and the directory. And only when it holds nothing — `files.user_id` and
+     * `folders.user_id` are `nullOnDelete`, so a purge with storage still on
+     * the account produces files owned by nobody, which is precisely what the
+     * "leave them with the closed account" answer promised not to do. The
+     * refusal says the count and the way out.
+     *
+     * The audit trail survives it. Every history column pointing at a user is
+     * `nullOnDelete` beside a name snapshot, which is the whole reason that
+     * convention exists: what a person did is a fact about then, and it has
+     * to outlive the record of who they are.
+     */
+    public function purge(Request $request, User $user): RedirectResponse
+    {
+        if (! $user->trashed()) {
+            return back()->with('error', 'Close this account before deleting it permanently.');
+        }
+
+        if ($user->is($request->user())) {
+            return back()->with('error', 'You cannot delete your own account from here.');
+        }
+
+        $validated = $request->validate([
+            'confirmation' => ['required', 'string', 'size:4'],
+        ]);
+
+        $this->confirmation->assert($request, DeletionConfirmation::PURPOSE_PURGE, $validated['confirmation']);
+
+        $holdings = $this->transfers->holdings($user);
+
+        if ($holdings['total'] > 0) {
+            return back()->with('error', 'That account still holds '.$holdings['total'].' item(s). Reopen it and close it again, handing them to somebody, before deleting it permanently.');
+        }
+
+        $name = $user->name;
+
+        $user->forceDelete();
+
+        return back()->with('success', $name.' has been permanently deleted. The audit trail keeps their name.');
     }
 
     /**

@@ -13,10 +13,14 @@
         "php": "^8.3",
         "ext-zip": "*",
         "endroid/qr-code": "^5.0",
+        "google/apiclient": "^2.20",
         "inertiajs/inertia-laravel": "^2.0",
         "laravel/framework": "^12.20",
         "laravel/reverb": "^1.13",
         "laravel/tinker": "^2.10.1",
+        "masbug/flysystem-google-drive-ext": "^2.5",
+        "phpoffice/phpspreadsheet": "^5.12",
+        "phpoffice/phpword": "^1.4",
         "spatie/laravel-ignition": "^2.9",
         "spatie/laravel-permission": "^8.3"
     },
@@ -65,7 +69,7 @@
         ],
         "dev": [
             "Composer\\Config::disableProcessTimeout",
-            "npx concurrently -c \"#93c5fd,#c4b5fd,#fdba74,#86efac\" \"php artisan serve\" \"php artisan queue:listen --tries=1\" \"php artisan reverb:start\" \"npm run dev\" --names=server,queue,reverb,vite --kill-others"
+            "npx concurrently -c \"#93c5fd,#c4b5fd,#fcd34d,#fdba74,#86efac\" \"php artisan serve\" \"php artisan queue:listen --tries=1\" \"php artisan schedule:work\" \"php artisan reverb:start\" \"npm run dev\" --names=server,queue,schedule,reverb,vite --kill-others"
         ],
         "test": [
             "@php artisan config:clear --ansi",
@@ -75,7 +79,10 @@
     "extra": {
         "laravel": {
             "dont-discover": []
-        }
+        },
+        "google/apiclient-services": [
+            "Drive"
+        ]
     },
     "config": {
         "optimize-autoloader": true,

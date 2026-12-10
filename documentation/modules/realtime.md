@@ -44,6 +44,22 @@ The events are dispatched from `DocumentLog::record()` and `ActivityLog::record(
 
 > **Trap.** They are `ShouldBroadcastNow`, not `ShouldBroadcast`. Queued, they would reach no browser until a worker ran, which on an installation without a supervised `queue:work` is never. The payload is two values and the write is already inside a request.
 
+### Backups is the one named exception, and the three reasons are answered one at a time
+
+`BackupRunProgressed` carries the **whole run**. That is a deliberate departure, not a drift, and it holds only here because all three arguments above are answered:
+
+1. **Pagination does not apply.** The active-runs strip is a handful of rows keyed by id, rendered from `runs`; the paginated archive listing is read from the disk and is not driven by the payload at all.
+2. **Re-authorization barely applies.** Every subscriber has already passed `backups.read`, which is the same gate the page carries, so there is no per-viewer visibility to re-resolve — unlike a document trail, where two readers of one channel may be entitled to different things.
+3. **The credential rule does apply**, and it is obeyed: `toBroadcastArray()` drops the raw `error`, because `mysqldump`'s stderr can name the database host, port and username. The row keeps the full text and the page renders it from the `runs` prop, which came through the controller.
+
+What tips it is cost. A signal for a progress percentage would be something like a hundred prop reloads per run — a refetch storm the rule was never aimed at.
+
+**So the payload wins for progress and a signal wins for everything server-derived.** A `drive_status` change additionally triggers `router.reload({ only: ['runs','driveStates','driveFolders'] })`, because the folder badge (`copied of total`) is computed across a whole date and splicing it from one run's event would make the badge disagree with the files beneath it — exactly the drift the rule exists to prevent.
+
+> **The poll is the mechanism here, not the fallback.** While anything on screen is `queued` or `uploading` the page reloads those three props every five seconds and stops as soon as nothing is. That is what makes the Backups page correct on an install with no `reverb:start`, on a dropped socket, and on a page opened after the finishing event was already sent.
+
+> **Trap.** `ActivityLog::record()` dispatches a `ShouldBroadcastNow` event unguarded, and a backup runs inside a queued job. With Reverb down that throw strands the run at `processing` — or, caught in the wrong place, reports a good archive as failed. `AnnouncesBackupRun::announce()` and `::audit()` therefore log and swallow. A global guard in `record()` is the better eventual answer; it was not taken now because every other caller is inside an HTTP request, where that throw is visible and arguably wanted.
+
 ## The client decides what to do with it, and usually that is "offer"
 
 `useLiveTrail(channel, { prop, isLive })`:
@@ -61,6 +77,7 @@ Two guards keep it from becoming a refetch storm: a burst inside `COALESCE_MS` (
 | --- | --- |
 | `documents.{document}` | `documents.read` **and** `AccessResolver` granting `View` on the document — the same rule that decides whether the trail page opens |
 | `activity-trails` | `activity-trails.read`, the permission its route carries |
+| `backups` | `backups.read` — the grant that opens the page is the grant that opens the socket, since the payload carries when this installation's whole database was copied and whether that worked |
 | `users.{id}` | That user, and nobody else |
 
 A document's travel history is exactly as sensitive as the document: a log listing who received a confidential case file is a disclosure of its own. So `ChannelAuthorizationTest` resolves a matrix of readers and visibility levels through `AccessResolver` and asserts the channel answers **identically**, in the same spirit as `FileListingTest` — the two statements of one rule cannot drift.

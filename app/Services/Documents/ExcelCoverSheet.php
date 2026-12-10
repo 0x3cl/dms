@@ -37,6 +37,17 @@ use ZipArchive;
  */
 class ExcelCoverSheet
 {
+    /**
+     * What the cover sheet is called.
+     *
+     * Public because the editor has to lift this sheet out before showing a
+     * workbook and let the registrar draw a fresh one back in after the save
+     * — exactly as `WordCoverPage` is lifted out of a Word document. The name
+     * is stated here, in the class that writes it, so there is one answer to
+     * "which sheet is ours".
+     */
+    public const SHEET_NAME = 'Tracking';
+
     private const SHEET_PART = 'xl/worksheets/doctrack-cover.xml';
 
     private const DRAWING_PART = 'xl/drawings/doctrack-cover.xml';
@@ -214,7 +225,7 @@ class ExcelCoverSheet
 
         $id = $found[1] === [] ? 1 : max(array_map('intval', $found[1])) + 1;
 
-        $sheet = '<sheet name="Tracking" sheetId="'.$id.'" r:id="'.self::SHEET_REL.'"/>';
+        $sheet = '<sheet name="'.self::SHEET_NAME.'" sheetId="'.$id.'" r:id="'.self::SHEET_REL.'"/>';
 
         // `<sheets>` may carry attributes, so the opening tag is matched
         // rather than assumed to be bare.

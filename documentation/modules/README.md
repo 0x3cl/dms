@@ -19,6 +19,8 @@ One doc per module, describing its purpose, key files, data flow and traps. Read
 | Tutorials | [tutorials.md](tutorials.md) | The guided-tour engine, the mascot, the tours and their anchors |
 | Data integrity | [data-integrity.md](data-integrity.md) | Delete strategies, soft deletes, ownership transfer, purging |
 | Activity trail | [activity-trail.md](activity-trail.md) | The general audit log, the single writer, and its boundary with `document_logs` |
+| Backups | [backups.md](backups.md) | The database and storage archives, the schedule, retention, and restoring |
+| Cloud Backup | [cloud-backup.md](cloud-backup.md) | The Google account archives are mirrored to, and its OAuth |
 | Realtime | [realtime.md](realtime.md) | Reverb, the trail signals, the channel gate, and how it fails soft |
 
 A module doc is expected to cover: what the module is for; the controller, model, routes and page files; the data it reads and writes; and anything non-obvious a future change could break. Keep the architectural "why" that spans modules in `CLAUDE.md` instead.

@@ -151,6 +151,40 @@ class ChannelAuthorizationTest extends TestCase
         $this->assertFalse($this->allowed($this->staff(), 'private-activity-trails'));
     }
 
+    /**
+     * The backups channel carries a run's progress, its error state and the
+     * filename of an archive — which is to say, when this installation's whole
+     * database was copied and whether that worked. `/broadcasting/auth` carries
+     * `web` and no `permission:` middleware, so this callback is the whole gate:
+     * `backups.read` is the grant that opens the page, and it is the grant that
+     * opens the socket.
+     */
+    public function test_the_backups_channel_needs_its_permission(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(Roles::SUPERADMIN);
+
+        $this->assertTrue($this->allowed($admin, 'private-backups'));
+        $this->assertFalse($this->allowed($this->staff(), 'private-backups'));
+        $this->assertFalse($this->allowed(null, 'private-backups'));
+    }
+
+    /**
+     * And `backups.read` alone is enough — the permission that opens the page
+     * is the permission that opens the socket, so a role that may watch a
+     * backup run does not additionally need the one that may start it.
+     */
+    public function test_backups_read_alone_opens_the_backups_channel(): void
+    {
+        $role = \Spatie\Permission\Models\Role::findOrCreate('Backup Watcher', 'web');
+        $role->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('backups.read', 'web'));
+
+        $watcher = User::factory()->create();
+        $watcher->assignRole($role);
+
+        $this->assertTrue($this->allowed($watcher, 'private-backups'));
+    }
+
     public function test_a_user_channel_is_their_own(): void
     {
         $user = $this->staff();

@@ -14,11 +14,12 @@ import { csrfHeaders } from '../csrf';
  * and refuses rather than guesses when the request fails — a dialog showing a
  * code the server does not know confirms nothing and fails at the last step.
  *
- * It lives apart from `ConfirmDeleteModal` because two acts now carry a code —
- * erasing something permanently, and withdrawing a document from the register
- * — and they are confirmed in two different dialogs. Copying the fetch, the
- * mismatch rule and the markup into the second would be two statements of one
- * rule, which is how the second one quietly stops matching the server.
+ * It lives apart from `ConfirmDeleteModal` because three acts now carry a code —
+ * erasing something permanently, withdrawing a document from the register, and
+ * deleting a backup archive — and they are confirmed in three different
+ * dialogs. Copying the fetch, the mismatch rule and the markup into each would
+ * be three statements of one rule, which is how the second one quietly stops
+ * matching the server.
  *
  * The parent owns the typed value (`v-model`) and is told separately whether
  * it matches (`@update:valid`), because what the parent does with "not yet
@@ -40,6 +41,20 @@ export default defineComponent({
         active: { type: Boolean, default: false },
         /** What the code is being issued for, e.g. 'purge' or 'withdraw'. */
         purpose: { type: String, required: true },
+        /**
+         * Where a code is minted.
+         *
+         * A prop rather than a constant, because the minting route is gated on
+         * the permission of the act it confirms: `/files/confirm-code` carries
+         * `files.delete`, so a backups administrator who does not also hold a
+         * checkbox in the file manager would get no code at all — a security
+         * control whose front end silently stops working, which is the one
+         * failure this component exists to prevent.
+         *
+         * The default is the file manager's, which is where two of the three
+         * purposes are confirmed.
+         */
+        endpoint: { type: String, default: '/files/confirm-code' },
         /** The typed value, owned by the parent. */
         modelValue: { type: String, default: '' },
         /** Shown under the field — the server's own refusal, when it comes. */
@@ -67,7 +82,7 @@ export default defineComponent({
             emit('update:modelValue', '');
 
             try {
-                const response = await fetch('/files/confirm-code', {
+                const response = await fetch(props.endpoint, {
                     method: 'POST',
                     headers: {
                         Accept: 'application/json',

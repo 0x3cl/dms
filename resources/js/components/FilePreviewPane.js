@@ -29,7 +29,7 @@ export default defineComponent({
         /**
          * The server's descriptor:
          * { mode, name, src, viewer_url, client_renderer, viewer_unreachable,
-         * renders_locally, download_url, can_download, size }.
+         * renders_locally, download_url, can_download, editor_url, size }.
          * Null while it is being fetched.
          */
         file: { type: Object, default: null },

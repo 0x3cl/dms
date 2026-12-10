@@ -8,6 +8,7 @@ use App\Enums\DocumentAction;
 use App\Enums\DocumentStamp;
 use App\Enums\DocumentVisibility;
 use App\Enums\FileAbility;
+use App\Enums\FileCategory;
 use App\Enums\ShareAbility;
 use App\Models\AccessRequest;
 use App\Models\ActivityLog;
@@ -151,6 +152,19 @@ class DocumentController extends Controller
          * regrouped.
          */
         $group = $request->integer('group') ?: null;
+        /*
+         * `category` is what the **file** is — a spreadsheet, an image, a
+         * video — and it is deliberately a third filter beside `type` and
+         * `group` rather than a replacement for either, because the three
+         * disagree and each disagreement is real. The type is what somebody
+         * filed the document *as*, its group is how the office arranges that
+         * picker, and neither says anything about the bytes: a document filed
+         * under "Dataset or Spreadsheet" whose file is a `.docx` is ordinary,
+         * and this register holds one. Resolved through `FileCategory`, the
+         * same class the file manager's filter and the upload policy's screen
+         * read, so "what is a spreadsheet" has one answer in this codebase.
+         */
+        $category = FileCategory::tryFrom($request->string('category')->toString());
         $visibility = $request->string('visibility')->toString();
         $visibility = DocumentVisibility::tryFrom($visibility)?->value;
         $from = $request->string('from')->toString();
@@ -235,6 +249,39 @@ class DocumentController extends Controller
             default => Document::query()->uploadedBy($user->id)->with($uploader),
         };
 
+        /*
+         * What the row has accumulated, under its own title: which version
+         * the file is on, how much has been said about it and how long its
+         * trail is.
+         *
+         * Counted in the query rather than loaded, for the reason
+         * `shared_with_me` is an exists subquery — these are three numbers
+         * per row, and eager-loading every document's comments and trail to
+         * render them would load the office's whole history to draw a
+         * register. The version comes off the `files` row itself, which is
+         * the current version by definition.
+         */
+        $query
+            ->withCount([
+                'comments',
+                'logs',
+                // The live list: `recipients()` carries
+                // `wherePivotNull('revoked_at')`, so somebody taken off the
+                // document stops being counted on it without this restating
+                // the rule.
+                'recipients',
+                /*
+                 * Reads, from the trail's own rows rather than from a counter
+                 * column — the trail is where a view is recorded, and a second
+                 * place to increment is a second number that disagrees with it.
+                 * Every view is counted, not every reader: "seen 40 times" is
+                 * the fact the row is reporting, and counting people would
+                 * need a distinct over an actor that is null for a visitor.
+                 */
+                'logs as views_count' => fn ($logs) => $logs->where('action', DocumentAction::Viewed),
+            ])
+            ->with('file:id,version');
+
         return Inertia::render('documents/index', [
             'documents' => $query
                 ->matching($search)
@@ -243,6 +290,7 @@ class DocumentController extends Controller
                     'documentType',
                     fn ($types) => $types->withTrashed()->where('group_id', $group),
                 ))
+                ->ofFileCategory($category)
                 ->when($visibility, fn ($inner) => $inner->where('documents.visibility', $visibility))
                 // whereDate, so "to" includes everything filed that day
                 // rather than stopping at midnight as it would against a
@@ -274,12 +322,30 @@ class DocumentController extends Controller
                 'id' => $group->id,
                 'name' => $group->name,
             ])->all(),
+            /*
+             * Every kind of file, not the kinds this register happens to
+             * hold, and that is the same list `FileManagerController` ships
+             * for its own filter — one vocabulary over one store.
+             *
+             * It was briefly derived from the distinct extensions on file, on
+             * the reasoning that a choice matching nothing sends somebody to
+             * an empty table. That reads well and is wrong on this screen: an
+             * office whose register is all PDFs got a dropdown with a single
+             * entry, which looks like a broken control rather than an honest
+             * one — and the same word means the same thing in My Files, where
+             * it is offered unconditionally, so narrowing it here made two
+             * screens disagree about what filters exist. An empty result is a
+             * complete answer; a vocabulary that changes under the reader is
+             * not.
+             */
+            'categories' => FileCategory::options(),
             'filters' => [
                 'entries' => $entries,
                 'search' => $search,
                 'tab' => $tab,
                 'type' => $type,
                 'group' => $group,
+                'category' => $category?->value ?? '',
                 'visibility' => $visibility ?? '',
                 'from' => $from,
                 'to' => $to,
