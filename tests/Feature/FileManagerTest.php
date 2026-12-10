@@ -391,8 +391,15 @@ class FileManagerTest extends TestCase
 
         $this->assertContains($sharer->name, $owners);
         $this->assertContains($silent->name, $owners);
-        // Never themselves: Browse Storage is for other people's.
-        $this->assertNotContains($admin->name, $owners);
+        /*
+         * Themselves included, and first. Every path on Browse Storage climbs
+         * to the root, so a root listing everyone except the person reading it
+         * had one folder nothing could climb back to. The filter marks it
+         * "(You)" and the card says "Your bucket", so nobody reads their own
+         * filing as somebody else's. See BrowseEverywhereTest.
+         */
+        $this->assertContains($admin->name, $owners);
+        $this->assertSame($admin->name, $owners[0]);
     }
 
     /**

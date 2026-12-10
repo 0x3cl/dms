@@ -75,6 +75,28 @@ class BrowseEverywhereTest extends TestCase
         return array_column($props['accounts'] ?? [], 'name');
     }
 
+    /**
+     * One account's card, found by the name on it.
+     *
+     * By name rather than by index, because the viewer's own bucket leads the
+     * list — so a test reading `accounts[0]` asserts the sort order as well as
+     * whatever it meant to assert, and fails for the wrong reason when that
+     * order changes.
+     *
+     * @param  array<string, mixed>  $props
+     * @return array<string, mixed>
+     */
+    private function cardFor(array $props, string $name): array
+    {
+        foreach ($props['accounts'] ?? [] as $card) {
+            if ($card['name'] === $name) {
+                return $card;
+            }
+        }
+
+        $this->fail("No account card for [{$name}]. Saw: ".implode(', ', $this->accountNames($props)));
+    }
+
     /** @param  array<string, mixed>  $props */
     private function fileNames(array $props): array
     {
@@ -99,7 +121,7 @@ class BrowseEverywhereTest extends TestCase
         $props = $this->props('/files/browse', $admin);
 
         $this->assertTrue($props['everywhere']);
-        $this->assertSame(['Ana Reyes', 'Ben Cruz'], $this->accountNames($props));
+        $this->assertSame([$admin->name, 'Ana Reyes', 'Ben Cruz'], $this->accountNames($props));
     }
 
     /** The sentinel is still an address, because every breadcrumb climbs to it. */
@@ -111,7 +133,7 @@ class BrowseEverywhereTest extends TestCase
         $props = $this->props('/files/browse?owner=all', $admin);
 
         $this->assertTrue($props['everywhere']);
-        $this->assertSame(['Ana Reyes'], $this->accountNames($props));
+        $this->assertSame([$admin->name, 'Ana Reyes'], $this->accountNames($props));
     }
 
     /**
@@ -147,7 +169,13 @@ class BrowseEverywhereTest extends TestCase
         $this->fileFor($owner, 'alpha.pdf');
         $this->fileFor($owner, 'beta.pdf');
 
-        $card = $this->props('/files/browse', $admin)['accounts'][0];
+        /*
+         * By name, not by position. The viewer's own bucket leads the list, so
+         * `[0]` is the administrator's own empty storage — and a test that
+         * reads a card by index is asserting the sort order as much as the
+         * count, which is two facts in one assertion.
+         */
+        $card = $this->cardFor($this->props('/files/browse', $admin), $owner->name);
 
         $this->assertSame(2, $card['files']);
         // The account's own root is excluded: everybody has one, nobody sees
@@ -157,17 +185,32 @@ class BrowseEverywhereTest extends TestCase
     }
 
     /**
-     * Decided deliberately: Browse Storage is the read across *other*
-     * people's filing, and My Files is where the viewer's own lives.
+     * The viewer's own bucket is one of the accounts, and it leads them.
+     *
+     * This reverses what the screen first did, and the reason is the breadcrumb
+     * rather than a preference about tidiness. Every path on Browse Storage
+     * climbs to the root, and `file-manager.md` already describes the viewer's
+     * **own** account folder as reachable here — resolved by ownership rather
+     * than by `files.manage`, so the rows carry what ownership carries. A root
+     * that listed everyone except the person reading it had one folder nothing
+     * could climb back to.
+     *
+     * It is marked rather than merely present: the card says "Your bucket" and
+     * the owner filter says "(You)", so nobody reads their own filing as
+     * somebody else's.
      */
-    public function test_the_viewer_is_not_one_of_the_accounts(): void
+    public function test_the_viewer_leads_the_accounts_and_is_marked(): void
     {
         $admin = User::factory()->superadmin()->create(['first_name' => 'Admin', 'last_name' => 'Himself']);
 
         $this->fileFor($admin, 'mine.pdf');
         $this->fileFor(User::factory()->create(['first_name' => 'Ana', 'last_name' => 'Reyes']), 'theirs.pdf');
 
-        $this->assertSame(['Ana Reyes'], $this->accountNames($this->props('/files/browse', $admin)));
+        $props = $this->props('/files/browse', $admin);
+
+        $this->assertSame(['Admin Himself', 'Ana Reyes'], $this->accountNames($props));
+        $this->assertTrue($this->cardFor($props, 'Admin Himself')['you']);
+        $this->assertFalse($this->cardFor($props, 'Ana Reyes')['you']);
     }
 
     /** At the root the people are the list, so the search narrows people. */
@@ -196,21 +239,34 @@ class BrowseEverywhereTest extends TestCase
         $this->fileFor($owner, 'theirs.pdf');
         $owner->delete();
 
-        $card = $this->props('/files/browse', $admin)['accounts'][0];
+        $card = $this->cardFor($this->props('/files/browse', $admin), 'Ana Reyes');
 
-        $this->assertSame('Ana Reyes', $card['name']);
         $this->assertTrue($card['closed']);
     }
 
-    /** Nothing in reach is the empty state, and is not the root being open. */
-    public function test_it_falls_back_when_there_is_no_other_storage(): void
+    /**
+     * There is no empty root, because the viewer is always one of the accounts.
+     *
+     * The screen used to fall back to an empty state when nothing else was in
+     * reach. Once the viewer's own bucket joined the list that state became
+     * unreachable — every account has a root, and the person reading the page
+     * is always an account — so what this asserts is the *new* floor: an
+     * administrator with nobody else's storage to read still lands somewhere
+     * navigable, holding their own and nothing else.
+     *
+     * `everywhere` is therefore true here where it was once false. The guard
+     * behind it (`$owners->isNotEmpty()`) can no longer be false; it is left in
+     * place as a cheap assertion rather than removed, but nothing should be
+     * built on the branch it protects.
+     */
+    public function test_the_root_always_holds_at_least_the_viewer(): void
     {
         $admin = User::factory()->superadmin()->create();
 
         $props = $this->props('/files/browse', $admin);
 
-        $this->assertFalse($props['everywhere']);
-        $this->assertSame([], $props['accounts']);
+        $this->assertTrue($props['everywhere']);
+        $this->assertSame([$admin->name], $this->accountNames($props));
     }
 
     // --------------------------------------------------------- the way down
