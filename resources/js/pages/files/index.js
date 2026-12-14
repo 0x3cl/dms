@@ -21,6 +21,7 @@ import ViewToggle from '../../components/ViewToggle';
 import SearchableSelect from '../../components/SearchableSelect';
 import usePreviewDescriptor from '../../composables/usePreviewDescriptor';
 import { csrfHeaders, csrfToken } from '../../csrf';
+import { rememberEditorOrigin } from '../../editorReturn';
 import { pushToast } from '../../components/ToastStack';
 
 /**
@@ -532,6 +533,22 @@ export default defineComponent({
             const row = { kind, public_id: item.public_id, name: item.name, code: kind === 'file' ? registerCode(item) : null };
 
             if (action === 'preview') { openPreview(item); return; }
+            /*
+             * The one kebab entry that is a navigation rather than a dialog,
+             * because editing a document is work measured in minutes and needs
+             * the window — and a page can be reloaded, linked to and left open
+             * in a second tab, none of which a modal can. The URL is the
+             * server's own, off the row, so this page never works out which
+             * files are editable.
+             */
+            if (action === 'edit-contents') {
+                // Where the reader is standing, so Back and a saved version
+                // both come back here rather than to the server's guess.
+                rememberEditorOrigin(item.editor_url);
+                router.visit(item.editor_url);
+
+                return;
+            }
             if (action === 'replace') { replacing.value = item; return; }
             if (action === 'versions') { versioning.value = item; return; }
             if (action === 'download') { window.location = streamUrl(item); return; }

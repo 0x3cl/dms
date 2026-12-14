@@ -110,8 +110,12 @@ export default defineComponent({
     },
     template: `
     <div v-if="items.length" class="relative" ref="root" @keydown.esc.stop="close">
-        <button ref="trigger" type="button" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800" :aria-label="label" :title="label" :aria-expanded="open" @click="toggle">
-            <i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i>
+        <button ref="trigger" type="button" class="group/menu inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-800" :aria-label="label" :title="label" :aria-expanded="open" @click="toggle">
+            <!-- The dots turn to the horizontal under the pointer, and stay
+                 turned while the menu is open: the state is otherwise only in
+                 a panel that is teleported away from this button, so the
+                 trigger itself says nothing about whether it is the open one. -->
+            <i class="fa-solid fa-ellipsis-vertical transition-transform duration-200 group-hover/menu:rotate-90" :class="open ? 'rotate-90' : ''" aria-hidden="true"></i>
         </button>
         <Teleport to="body">
             <div v-if="open" ref="panel" class="fixed z-[70] w-64 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg" :style="{ top: position.top + 'px', left: position.left + 'px' }" @keydown.esc.stop="close">

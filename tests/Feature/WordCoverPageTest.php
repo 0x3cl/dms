@@ -38,8 +38,10 @@ class WordCoverPageTest extends TestCase
      * against: a document with no images, which is the case that needs the
      * `png` content type added.
      */
-    private function document(string $body = '<w:p><w:r><w:t>Original content</w:t></w:r></w:p>'): string
-    {
+    private function document(
+        string $body = '<w:p><w:r><w:t>Original content</w:t></w:r></w:p>',
+        bool $selfClosingRels = false,
+    ): string {
         $path = tempnam(sys_get_temp_dir(), 'src').'.docx';
         $zip = new ZipArchive;
         $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);
@@ -58,9 +60,20 @@ class WordCoverPageTest extends TestCase
             .'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
             .'</Relationships>');
 
+        /*
+         * **The two spellings of "no relationships", because the difference
+         * was a real defect.** A `.docx` carrying no images, hyperlinks or
+         * headers writes a *self-closing* root, and the relationship was
+         * appended by replacing `</Relationships>` — which matched nothing, so
+         * the symbol's relationship was never written while the stamp was
+         * stored and the row marked as carrying the code. This fixture used
+         * the explicit closing tag, which is exactly why nothing caught it.
+         */
         $zip->addFromString('word/_rels/document.xml.rels',
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>');
+            .($selfClosingRels
+                ? '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>'
+                : '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>'));
 
         $zip->addFromString('word/document.xml',
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -248,5 +261,196 @@ class WordCoverPageTest extends TestCase
 
         $this->assertStringContainsString($document->code, (string) $this->part($stored, 'word/document.xml'));
         $this->assertNotFalse($this->part($stored, 'word/media/doctrack-code.png'));
+    }
+
+    /**
+     * A document with no relationships at all is still stamped properly.
+     *
+     * The regression. Before this, such a document came back with the cover
+     * paragraph referencing `rIdDocTrackCode` and no relationship of that id
+     * anywhere — which Word reports as unreadable content — and `verify()`
+     * passed it, because the parts still parsed.
+     */
+    public function test_a_document_with_a_self_closing_relationships_root_is_still_stamped(): void
+    {
+        $stamped = app(WordCoverPage::class)->add(
+            $this->document(selfClosingRels: true),
+            $this->cover(),
+            'PNGBYTES',
+        );
+
+        $this->assertNotNull($stamped, 'a document with no relationships must still be stampable');
+
+        $rels = (string) $this->part($stamped, 'word/_rels/document.xml.rels');
+
+        $this->assertStringContainsString('rIdDocTrackCode', $rels);
+        $this->assertStringContainsString('media/doctrack-code.png', $rels);
+        $this->assertNotFalse(simplexml_load_string($rels));
+        // And the paragraph's reference now resolves to something.
+        $this->assertStringContainsString('rIdDocTrackCode', (string) $this->part($stamped, 'word/document.xml'));
+    }
+
+    /**
+     * The cover comes back out, leaving the author's document.
+     *
+     * This is what the document editor opens: the cover page is *this
+     * application's* mark rather than the author's content, so it must neither
+     * be shown as editable text nor carried forward. See `DocumentEditor`.
+     */
+    public function test_a_cover_page_is_removed_leaving_the_original_content(): void
+    {
+        $cover = app(WordCoverPage::class);
+
+        $stamped = $cover->add($this->document(), $this->cover(), 'PNGBYTES');
+        $this->assertNotNull($stamped);
+
+        $stripped = $cover->remove((string) $stamped);
+        $this->assertNotNull($stripped, 'a cover page this class wrote must be one it can remove');
+
+        $document = (string) $this->part($stripped, 'word/document.xml');
+
+        $this->assertStringContainsString('Original content', $document);
+        $this->assertStringNotContainsString('MEMO-20261124-0001', $document);
+        $this->assertStringNotContainsString('rIdDocTrackCode', $document);
+        // Still a document Word will open.
+        $this->assertNotFalse(simplexml_load_string($document));
+        // The section properties are untouched — they were never in the block.
+        $this->assertStringContainsString('<w:sectPr>', $document);
+    }
+
+    public function test_an_unstamped_document_has_no_cover_to_remove(): void
+    {
+        // Null is "there is none", not a failure — and the editor reads it as
+        // the ordinary case rather than as a refusal.
+        $this->assertNull(app(WordCoverPage::class)->remove($this->document()));
+    }
+
+    /**
+     * A page break of the author's own is never mistaken for ours.
+     *
+     * Without the marker check this would be "delete everything before the
+     * first page break", which on a document whose author put one there
+     * deletes their first page — silently, and with no way back.
+     */
+    public function test_an_authors_own_page_break_is_not_mistaken_for_a_cover(): void
+    {
+        $body = '<w:p><w:r><w:t>Their title page</w:t></w:r></w:p>'
+            .'<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
+            .'<w:p><w:r><w:t>Chapter one</w:t></w:r></w:p>';
+
+        $this->assertNull(app(WordCoverPage::class)->remove($this->document($body)));
+    }
+
+    /**
+     * A cover written before the relationship bug was fixed is still
+     * removable, which is what lets the editor repair one.
+     *
+     * The marker is read from `word/document.xml`, where the paragraph is,
+     * rather than from the relationships part — so a half-written stamp is
+     * recognised, lifted out, and redrawn correctly when the edit is saved.
+     */
+    public function test_a_cover_whose_relationship_was_never_written_is_still_removable(): void
+    {
+        $cover = app(WordCoverPage::class);
+        $stripped = $cover->remove($this->halfStamped($cover));
+
+        $this->assertNotNull($stripped);
+        $this->assertStringContainsString('Original content', (string) $this->part($stripped, 'word/document.xml'));
+    }
+
+    /**
+     * A half-stamped document is repaired by declaring the missing
+     * relationship — and by nothing else.
+     *
+     * This is the state the self-closing-root defect left on disk: the cover
+     * block in `word/document.xml`, the symbol in `word/media`, and nothing
+     * pointing one at the other. Word calls that unreadable content and a
+     * browser renderer draws a broken image where the code should be.
+     *
+     * The assertion that matters is the second one: the author's content and
+     * the cover block are **untouched**. A repair that re-stamped would redraw
+     * the cover from the document's current title and classification, so one
+     * reclassified since would come back saying something the printed copy
+     * does not.
+     */
+    public function test_a_half_stamped_document_is_repaired(): void
+    {
+        $cover = app(WordCoverPage::class);
+        $half = $this->halfStamped($cover);
+
+        $repaired = $cover->repair($half);
+
+        $this->assertNotNull($repaired, 'a document missing only its relationship must be repairable');
+
+        $rels = (string) $this->part((string) $repaired, 'word/_rels/document.xml.rels');
+        $this->assertStringContainsString('rIdDocTrackCode', $rels);
+        $this->assertStringContainsString('media/doctrack-code.png', $rels);
+        $this->assertNotFalse(simplexml_load_string($rels));
+
+        // The author's document is not what was wrong with it.
+        $this->assertSame(
+            $this->part($half, 'word/document.xml'),
+            $this->part((string) $repaired, 'word/document.xml'),
+        );
+        $this->assertSame(
+            $this->part($half, 'word/media/doctrack-code.png'),
+            $this->part((string) $repaired, 'word/media/doctrack-code.png'),
+        );
+    }
+
+    /**
+     * Everything else answers null, which is what makes the sweep safe to run
+     * over a whole store: a correctly stamped document and one that was never
+     * stamped are both left exactly as they are.
+     */
+    public function test_only_a_half_stamped_document_is_repaired(): void
+    {
+        $cover = app(WordCoverPage::class);
+
+        $this->assertNull($cover->repair($this->document()), 'an unstamped document has nothing to repair');
+        $this->assertNull(
+            $cover->repair((string) $cover->add($this->document(), $this->cover(), 'PNGBYTES')),
+            'a correctly stamped document has nothing to repair',
+        );
+        $this->assertNull($cover->repair('not a zip at all'));
+    }
+
+    /**
+     * A half-stamped document must not be given a *second* cover page.
+     *
+     * The guard asked the relationships part, which is the part the defect
+     * emptied — so a document with a cover page already on its first page
+     * answered "not stamped", and anything that re-stamped it stacked a
+     * second one on top. It asks `word/document.xml` now, which is where the
+     * block actually is.
+     */
+    public function test_a_half_stamped_document_is_not_given_a_second_cover(): void
+    {
+        $cover = app(WordCoverPage::class);
+        $half = $this->halfStamped($cover);
+
+        $this->assertNull($cover->add($half, $this->cover(), 'PNGBYTES'));
+    }
+
+    /** The archive as the old writer left it: cover and symbol, no relationship. */
+    private function halfStamped(WordCoverPage $cover): string
+    {
+        $stamped = $cover->add($this->document(), $this->cover(), 'PNGBYTES');
+        $this->assertNotNull($stamped);
+
+        $path = tempnam(sys_get_temp_dir(), 'half').'.docx';
+        file_put_contents($path, (string) $stamped);
+
+        $zip = new ZipArchive;
+        $zip->open($path);
+        $zip->addFromString('word/_rels/document.xml.rels',
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>');
+        $zip->close();
+
+        $half = (string) file_get_contents($path);
+        unlink($path);
+
+        return $half;
     }
 }

@@ -8,6 +8,7 @@ use App\Models\FileVersion;
 use App\Services\Files\FilePathFactory;
 use App\Services\Files\FileStorage;
 use Illuminate\Console\Command;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -140,7 +141,7 @@ class ReorganizeStorage extends Command
      * Copy, verify, repoint, unlink — in that order, for the reason the class
      * docblock gives.
      *
-     * @param  \Illuminate\Contracts\Filesystem\Filesystem  $disk
+     * @param  Filesystem  $disk
      * @param  (callable(string): mixed)|null  $repoint
      */
     private function relocate($disk, object $subject, string $from, string $to, bool $apply, ?callable $repoint, bool $optional = false): void
@@ -214,7 +215,7 @@ class ReorganizeStorage extends Command
      * `files/2026` with nothing in it yet is this month waiting to happen,
      * not litter.
      *
-     * @param  \Illuminate\Contracts\Filesystem\Filesystem  $disk
+     * @param  Filesystem  $disk
      */
     private function prune($disk): int
     {
@@ -235,7 +236,7 @@ class ReorganizeStorage extends Command
     }
 
     /**
-     * @param  \Illuminate\Contracts\Filesystem\Filesystem  $disk
+     * @param  Filesystem  $disk
      */
     private function pruneTree($disk, string $directory): int
     {

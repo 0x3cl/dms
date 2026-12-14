@@ -2,9 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Enums\FileAbility;
 use App\Models\Document;
+use App\Models\DocumentType;
 use App\Models\File;
+use App\Models\Folder;
 use App\Models\User;
+use App\Services\Access\AccessResolver;
+use App\Services\Files\FileStorage;
 use App\Services\Files\FolderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -45,7 +50,7 @@ class FileAccessTest extends TestCase
 
         $this->actingAs($user)->post('/documents', [
             'title' => 'Memo',
-            'document_type_id' => \App\Models\DocumentType::query()->where('code', 'MEMO')->value('id'),
+            'document_type_id' => DocumentType::query()->where('code', 'MEMO')->value('id'),
             'visibility' => $visibility,
             'recipients' => $recipients,
             'file' => UploadedFile::fake()->create('memo.pdf', 16, 'application/pdf'),
@@ -164,8 +169,8 @@ class FileAccessTest extends TestCase
 
         $this->get($this->streamUrl($document->file))->assertNotFound();
         $this->assertFalse(
-            app(\App\Services\Access\AccessResolver::class)
-                ->allows(null, $document->file, \App\Enums\FileAbility::View),
+            app(AccessResolver::class)
+                ->allows(null, $document->file, FileAbility::View),
         );
     }
 
@@ -193,7 +198,7 @@ class FileAccessTest extends TestCase
         $owner = User::factory()->create();
         $folder = app(FolderService::class)->rootFor($owner);
 
-        $file = app(\App\Services\Files\FileStorage::class)->store(
+        $file = app(FileStorage::class)->store(
             UploadedFile::fake()->createWithContent('notes.html', '<script>alert(1)</script>'),
             $folder,
             $owner,
@@ -215,7 +220,7 @@ class FileAccessTest extends TestCase
         $second = $service->rootFor($user);
 
         $this->assertSame($first->id, $second->id);
-        $this->assertSame(1, \App\Models\Folder::query()
+        $this->assertSame(1, Folder::query()
             ->where('user_id', $user->id)->where('is_root', true)->count());
     }
 
@@ -242,7 +247,7 @@ class FileAccessTest extends TestCase
     {
         $owner = User::factory()->create();
         $taker = User::factory()->create();
-        $storage = app(\App\Services\Files\FileStorage::class);
+        $storage = app(FileStorage::class);
         $folders = app(FolderService::class);
 
         $source = $storage->store(

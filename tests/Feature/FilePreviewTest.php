@@ -3,10 +3,13 @@
 namespace Tests\Feature;
 
 use App\Enums\ActivityAction;
+use App\Enums\DocumentAction;
 use App\Enums\FileVisibility;
 use App\Enums\GranteeType;
 use App\Enums\ShareAbility;
 use App\Models\ActivityLog;
+use App\Models\Document;
+use App\Models\DocumentType;
 use App\Models\File;
 use App\Models\Folder;
 use App\Models\User;
@@ -566,7 +569,7 @@ class FilePreviewTest extends TestCase
         $this->actingAs($reader)->getJson("/documents/{$document->id}/preview")->assertOk();
 
         $this->assertSame(1, $document->logs()
-            ->where('action', \App\Enums\DocumentAction::Viewed->value)
+            ->where('action', DocumentAction::Viewed->value)
             ->where('actor_id', $reader->id)
             ->count());
     }
@@ -703,11 +706,11 @@ class FilePreviewTest extends TestCase
     /**
      * @param  list<int>  $recipients
      */
-    private function document(User $uploader, string $visibility, array $recipients = []): \App\Models\Document
+    private function document(User $uploader, string $visibility, array $recipients = []): Document
     {
         $this->actingAs($uploader)->post('/documents', [
             'title' => 'Sample document',
-            'document_type_id' => \App\Models\DocumentType::query()->where('code', 'MEMO')->value('id'),
+            'document_type_id' => DocumentType::query()->where('code', 'MEMO')->value('id'),
             'visibility' => $visibility,
             'recipients' => $recipients,
             'file' => UploadedFile::fake()->create('memo.pdf', 16, 'application/pdf'),
@@ -717,6 +720,6 @@ class FilePreviewTest extends TestCase
         // quietly acting as the uploader — actingAs persists for the test.
         auth()->logout();
 
-        return \App\Models\Document::query()->latest('id')->sole();
+        return Document::query()->latest('id')->sole();
     }
 }

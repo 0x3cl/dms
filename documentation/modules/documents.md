@@ -378,6 +378,16 @@ The upload screen moved to **`/documents/upload`**. The route *name* is still `d
 
 > **Trap.** Every literal `documents/<word>` segment must be declared before `documents/{document}` in `routes/web.php`, or it is captured as a document id. `documents/upload` is now one of them.
 
+### Three filters say "what kind", and they are three questions
+
+`DocumentFilterModal` carries **Type category**, **Document type** and **File type**, and they disagree routinely rather than exceptionally. The first two are rows — `document_type_groups` and `document_types` — and both describe how somebody *filed* a document; the third is `App\Enums\FileCategory`, read off the file's extension, and describes what the bytes are. A document filed under "Dataset or Spreadsheet" holding a `.docx` is ordinary office work, so "show me the spreadsheets" cannot be answered from the type without lying.
+
+`Document::scopeOfFileCategory()` is the SQL half — a `whereHas('file')` through `FileCategory::scope()`, so the mapping from extensions onto those words is stated once and is the same one the file manager's own filter and the upload policy's screen read. `whereHas` rather than a join, because the register's tabs already join through `document_recipients` and a second join would need every column qualified against a table some tabs do not have.
+
+**The list is every kind, not the kinds the register holds**, and it is the same `FileCategory::options()` that `FileManagerController` ships for its own filter. It was briefly derived from the distinct extensions on file, on the reasoning that a choice matching nothing sends somebody to an empty table. That reads well and was wrong here: an office whose register is all PDFs got a dropdown with a single entry, which looks like a broken control rather than an honest one — and the same word means the same thing in My Files, where it is offered unconditionally, so narrowing it here made two screens disagree about what filters exist. An empty result is a complete answer; a vocabulary that changes under the reader is not.
+
+> **Trap.** The control reads the query string through `FileCategory::tryFrom()`, so a stale bookmark or a hand-typed word falls through to the whole register rather than to an empty one — the same reading `tab()` takes. `category` is in `blankFilters` on the page, which is what makes the Filter button's badge count it and `Clear filters` clear it; a filter left out of that object narrows the list while the screen says nothing is set.
+
 ## Tracking is a modal, not two menu entries
 
 The sidebar's "Scan QR Code" entry is gone. Tracking is a **Track document** button beside Upload, opening a modal that offers the two things a person actually has in front of them: the code printed beside the label, or the label itself.

@@ -5,6 +5,7 @@ namespace Tests\Feature\Acceptance;
 use App\Models\Document;
 use App\Models\DocumentType;
 use App\Models\User;
+use App\Services\Backups\BackupArchive;
 use App\Support\Modules;
 use App\Support\Roles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -45,6 +46,8 @@ class RolePermissionAcceptanceTest extends TestCase
 
         Storage::fake('documents');
         Storage::fake('public');
+        // The Backups page is in the sweep, and it lists the archive folder.
+        Storage::fake(BackupArchive::DISK);
     }
 
     /**
@@ -71,6 +74,8 @@ class RolePermissionAcceptanceTest extends TestCase
             'divisions' => '/divisions',
             'sections' => '/sections',
             'roles' => '/roles',
+            'backups' => '/backups',
+            'cloud-backup' => '/cloud-backup',
         ];
     }
 

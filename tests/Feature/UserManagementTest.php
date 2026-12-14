@@ -467,4 +467,92 @@ class UserManagementTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('users.data', []));
     }
+
+    /**
+     * ...and on the Closed tab, which is the half that was missing.
+     *
+     * A soft delete nobody can list is a row nobody can account for: the
+     * dialog promised that nothing was deleted and no screen could show it.
+     */
+    public function test_a_closed_account_is_listed_on_the_closed_tab(): void
+    {
+        $admin = $this->admin();
+        $user = User::factory()->create(['first_name' => 'Gone', 'last_name' => 'Away']);
+
+        $this->actingAs($admin)->delete("/users/{$user->id}");
+
+        $this->actingAs($admin)
+            ->get('/users?status=closed&search=Gone')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('closed_count', 1)
+                ->where('users.data.0.id', $user->id));
+    }
+
+    public function test_a_closed_account_can_be_reopened(): void
+    {
+        $admin = $this->admin();
+        $user = User::factory()->create();
+
+        $this->actingAs($admin)->delete("/users/{$user->id}");
+        $this->assertSoftDeleted('users', ['id' => $user->id]);
+
+        $this->actingAs($admin)->post("/users/{$user->id}/restore")->assertRedirect();
+
+        $this->assertNotSoftDeleted('users', ['id' => $user->id]);
+    }
+
+    /**
+     * Permanently, and only out of the closed list.
+     *
+     * The same shape as every other irreversible act here: a server-issued
+     * code, asserted before anything happens.
+     */
+    public function test_a_closed_account_can_be_deleted_permanently(): void
+    {
+        $admin = $this->admin();
+        $user = User::factory()->create();
+
+        $this->actingAs($admin)
+            ->delete("/users/{$user->id}/purge", ['confirmation' => '1234'])
+            ->assertSessionHas('error');
+
+        $this->actingAs($admin)->delete("/users/{$user->id}");
+
+        $minted = $this->actingAs($admin)
+            ->post('/files/confirm-code', ['purpose' => 'purge'])
+            ->json('code');
+
+        $this->actingAs($admin)
+            ->delete("/users/{$user->id}/purge", ['confirmation' => $minted])
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('users', ['id' => $user->id]);
+    }
+
+    /**
+     * An account still holding storage is refused, because
+     * `files.user_id` is `nullOnDelete`: erasing it would leave files owned
+     * by nobody, which is exactly what "leave them with the closed account"
+     * promised not to do.
+     */
+    public function test_an_account_holding_files_cannot_be_deleted_permanently(): void
+    {
+        $admin = $this->admin();
+        $user = User::factory()->create();
+
+        $this->fileFor($user);
+
+        $this->actingAs($admin)->delete("/users/{$user->id}", ['keep_files' => true]);
+
+        $minted = $this->actingAs($admin)
+            ->post('/files/confirm-code', ['purpose' => 'purge'])
+            ->json('code');
+
+        $this->actingAs($admin)
+            ->delete("/users/{$user->id}/purge", ['confirmation' => $minted])
+            ->assertSessionHas('error');
+
+        $this->assertSoftDeleted('users', ['id' => $user->id]);
+    }
 }

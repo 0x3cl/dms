@@ -14,7 +14,9 @@ use App\Models\File;
 use App\Models\Section;
 use App\Models\User;
 use App\Services\Files\FileStorage;
+use App\Services\Files\FolderService;
 use App\Services\Files\OwnershipTransferService;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -304,7 +306,7 @@ class SurvivalAcceptanceTest extends TestCase
         try {
             $folder->forceDelete();
             $this->fail('A folder was erased while a file still pointed at it.');
-        } catch (\Illuminate\Database\QueryException) {
+        } catch (QueryException) {
             // Which is the point.
         }
 
@@ -328,7 +330,7 @@ class SurvivalAcceptanceTest extends TestCase
 
         for ($i = 0; $i < 5; $i++) {
             $this->actingAs($uploader)->post('/files/upload', [
-                'folder' => app(\App\Services\Files\FolderService::class)->rootFor($uploader)->public_id,
+                'folder' => app(FolderService::class)->rootFor($uploader)->public_id,
                 'files' => [UploadedFile::fake()->create("note-{$i}.pdf", 8, 'application/pdf')],
             ])->assertSessionHasNoErrors();
         }
@@ -360,7 +362,7 @@ class SurvivalAcceptanceTest extends TestCase
 
         for ($i = 0; $i < 5; $i++) {
             $this->actingAs($uploader)->post('/files/upload', [
-                'folder' => app(\App\Services\Files\FolderService::class)->rootFor($uploader)->public_id,
+                'folder' => app(FolderService::class)->rootFor($uploader)->public_id,
                 'files' => [UploadedFile::fake()->create("note-{$i}.pdf", 8, 'application/pdf')],
             ])->assertSessionHasNoErrors();
         }
@@ -410,7 +412,7 @@ class SurvivalAcceptanceTest extends TestCase
 
         for ($i = 0; $i < 5; $i++) {
             $this->actingAs($uploader)->post('/files/upload', [
-                'folder' => app(\App\Services\Files\FolderService::class)->rootFor($uploader)->public_id,
+                'folder' => app(FolderService::class)->rootFor($uploader)->public_id,
                 'files' => [UploadedFile::fake()->create("note-{$i}.pdf", 8, 'application/pdf')],
             ])->assertSessionHasNoErrors();
         }

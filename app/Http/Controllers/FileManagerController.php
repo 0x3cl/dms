@@ -13,13 +13,16 @@ use App\Models\File;
 use App\Models\Folder;
 use App\Models\ItemShare;
 use App\Models\User;
+use App\Services\Access\AccessGrant;
 use App\Services\Access\AccessResolver;
 use App\Services\Access\AccessSource;
+use App\Services\Files\DocumentEditor;
 use App\Services\Files\FileManager;
 use App\Services\Files\UploadPolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -81,6 +84,11 @@ class FileManagerController extends Controller
     public function __construct(
         private readonly AccessResolver $access,
         private readonly FileManager $manager,
+        /*
+         * The editor, for the one field on a row that is not about access or
+         * about bytes: whether this file can be edited in place.
+         */
+        private readonly DocumentEditor $editor,
     ) {}
 
     /** The signed-in user's own tree, plus what has been shared with them. */
@@ -756,7 +764,7 @@ class FileManagerController extends Controller
      * carries that delete's own stamp, which the restore deliberately does not
      * clear.
      *
-     * @return \Illuminate\Support\Collection<int, Folder>
+     * @return Collection<int, Folder>
      */
     private function partlyRestoredFolders(User $user): Collection
     {
@@ -797,8 +805,8 @@ class FileManagerController extends Controller
      * folder inside a trashed folder is — the top of the trash lists what a
      * delete took, once.
      *
-     * @param  \Illuminate\Support\Collection<int, Folder>  $remnants
-     * @return \Illuminate\Support\Collection<int, Folder>
+     * @param  Collection<int, Folder>  $remnants
+     * @return Collection<int, Folder>
      */
     private function remnantFolders(User $user, string $search, ?Folder $folder, Collection $remnants): Collection
     {
@@ -1050,6 +1058,24 @@ class FileManagerController extends Controller
                  */
                 'replace' => $this->manager->mayReplace($user, $file),
             ],
+            /*
+             * Where the document editor is for this row, or null.
+             *
+             * A URL rather than a boolean beside `can`, because the kebab entry
+             * is a navigation and not an `act` the page has to route — and
+             * asked of `DocumentEditor`, which is where "can this format be
+             * edited without losing what the editor cannot hold" is decided for
+             * the preview descriptor too. Two answers to that question is how
+             * one of them comes to offer a door the other refuses.
+             *
+             * It costs nothing on a row it does not apply to: the format and
+             * the size are read off the row before the resolver is consulted,
+             * so only a `.docx` or a text file reaches `mayReplace()` — which
+             * this payload has already called for `can.replace` anyway.
+             */
+            'editor_url' => $this->editor->mayEdit($user, $file)
+                ? route('files.editor', ['file' => $file->public_id])
+                : null,
         ];
     }
 
@@ -1093,7 +1119,7 @@ class FileManagerController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function accessPayload(\App\Services\Access\AccessGrant $grant, File|Folder $item, User $user): array
+    private function accessPayload(AccessGrant $grant, File|Folder $item, User $user): array
     {
         $share = $grant->shareId !== null ? $this->share($grant->shareId) : null;
 
@@ -1415,11 +1441,11 @@ class FileManagerController extends Controller
     }
 
     /**
-     * @return array{0: ?\Illuminate\Support\Carbon, 1: ?\Illuminate\Support\Carbon}
+     * @return array{0: ?Carbon, 1: ?Carbon}
      */
     private function dateRange(Request $request): array
     {
-        $parse = function (string $key, bool $endOfDay) use ($request): ?\Illuminate\Support\Carbon {
+        $parse = function (string $key, bool $endOfDay) use ($request): ?Carbon {
             $value = $request->string($key)->toString();
 
             if ($value === '') {
@@ -1427,7 +1453,7 @@ class FileManagerController extends Controller
             }
 
             try {
-                $date = \Illuminate\Support\Carbon::parse($value);
+                $date = Carbon::parse($value);
             } catch (\Throwable) {
                 // A hand-typed date is user input like any other: an
                 // unparseable one is no filter, not a 500.

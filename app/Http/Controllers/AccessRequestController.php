@@ -12,6 +12,7 @@ use App\Notifications\DocumentAccessRequested;
 use App\Services\Access\AccessResolver;
 use App\Services\Documents\DocumentRegistrar;
 use App\Support\Roles;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -248,7 +249,7 @@ class AccessRequestController extends Controller
     }
 
     /**
-     * @param  \Illuminate\Database\Eloquent\Builder<AccessRequest>  $query
+     * @param  Builder<AccessRequest>  $query
      * @return list<array<string, mixed>>
      */
     private function rows($query): array

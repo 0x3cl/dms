@@ -14,6 +14,7 @@ import sharingTour from './sharing';
 import reportsTour from './reports';
 import directoryTour from './directory';
 import settingsTour from './settings';
+import backupsTour from './backups';
 import rolesTour from './roles';
 import accountTour from './account';
 
@@ -68,6 +69,7 @@ export const tutorials = [
     reportsTour,
     directoryTour,
     settingsTour,
+    backupsTour,
     rolesTour,
     accountTour,
 ].flat();

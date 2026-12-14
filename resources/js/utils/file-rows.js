@@ -128,6 +128,25 @@ export function rowActions(item, kind, mode = 'browse') {
      * nothing to show, and a menu entry that opens an empty panel is worse
      * than no entry.
      */
+    /*
+     * Editing the contents, above Replace, because it is the gentler of the
+     * two and the one somebody usually means: Replace swaps the whole file for
+     * another one, while this opens what is already there.
+     *
+     * `editor_url` and not a `can.edit` boolean: whether a format can be
+     * edited without losing what the editor cannot hold is `DocumentEditor`'s
+     * answer, resolved once on the server and read here and on the preview
+     * descriptor alike — so a row cannot offer an edit the editor then refuses.
+     */
+    if (kind === 'file' && item.editor_url) {
+        items.push({
+            key: 'edit-contents',
+            label: 'Edit contents',
+            icon: 'fa-solid fa-file-pen',
+            hint: 'Opens the document editor',
+        });
+    }
+
     if (kind === 'file' && can.replace) {
         items.push({ key: 'replace', label: 'Replace file', icon: 'fa-solid fa-arrow-up-from-bracket', hint: 'Saves the next version' });
     }

@@ -44,6 +44,11 @@ export default defineComponent({
         documents: { type: Object, required: true },
         types: { type: Array, default: () => [] },
         groups: { type: Array, default: () => [] },
+        /**
+         * The kinds of file the register can be narrowed to, from
+         * `FileCategory` — the same list the file manager's filter offers.
+         */
+        categories: { type: Array, default: () => [] },
         filters: { type: Object, required: true },
         counts: { type: Object, required: true },
         can: { type: Object, required: true },
@@ -73,7 +78,7 @@ export default defineComponent({
          * for the ones that are only visible once the dialog is opened.
          */
         const filtering = ref(false);
-        const blankFilters = { group: '', type: '', visibility: '', from: '', to: '', sort: 'created', direction: 'desc' };
+        const blankFilters = { group: '', type: '', category: '', visibility: '', from: '', to: '', sort: 'created', direction: 'desc' };
         const activeFilters = computed(() => Object.keys(blankFilters)
             .filter((key) => String(filters[key] ?? blankFilters[key]) !== String(blankFilters[key])).length);
 
@@ -344,10 +349,18 @@ export default defineComponent({
          * Colour alone is not an answer for a reader who cannot tell these
          * three apart; the badge still says the word.
          */
+        /*
+         * The accent border, and the wash that comes in from it.
+         *
+         * One map rather than two, because they are one statement: the row's
+         * left edge says what the level is, and the hover is that same colour
+         * arriving across the row. Two maps is how a level ends up outlined
+         * in amber and washed in green.
+         */
         const accents = {
-            public: 'border-l-emerald-500',
-            private: 'border-l-amber-400',
-            confidential: 'border-l-rose-500',
+            public: 'border-l-emerald-500 row-wash row-wash-public',
+            private: 'border-l-amber-400 row-wash row-wash-private',
+            confidential: 'border-l-rose-500 row-wash row-wash-confidential',
         };
         const accent = (visibility) => accents[visibility] ?? accents.confidential;
 
@@ -482,19 +495,35 @@ export default defineComponent({
             </div>
 
             <div class="mt-6 overflow-x-auto">
-                <table class="w-full text-left">
+                <!--
+                    Fixed layout, and that is about the hover rather than the
+                    look: the level badge widens when it is pointed at, and
+                    with auto layout the browser re-measures every column from
+                    its contents, so one row's badge nudged the code, the type
+                    and the uploader in *every* row. Fixed, the columns are
+                    the widths below and a row absorbs its own change by
+                    truncating its own title.
+                -->
+                <table class="w-full table-fixed text-left">
                     <thead class="border-y border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                         <tr>
                             <th class="px-4 py-4">Title</th>
-                            <th class="px-4 py-4">Tracking code</th>
-                            <th class="px-4 py-4">Type</th>
+                            <!-- The code and the type in one column: the
+                                 code names the document and the type says
+                                 what kind it is, which is one answer read
+                                 together, and two columns of short strings
+                                 spent the register's width saying it twice
+                                 over. Centred, because a chip and a label of
+                                 two different lengths read as a stack rather
+                                 than as a ragged edge. -->
+                            <th class="w-[15rem] px-4 py-4 text-center">Tracking code</th>
                             <!-- One column, because the two facts are one
                                  answer: a date on its own says when but not by
                                  whom, and that was the question the removed
                                  Uploader column was answering badly in a
                                  column of its own. -->
-                            <th class="px-4 py-4">Uploaded by</th>
-                            <th class="px-4 py-4 text-right">Actions</th>
+                            <th class="w-[15rem] px-4 py-4">Uploaded by</th>
+                            <th class="w-[6rem] px-4 py-4 text-right">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -504,7 +533,7 @@ export default defineComponent({
                         <tr
                             v-for="document in documents.data"
                             :key="document.id"
-                            class="border-b border-b-slate-100 border-l-[3px] transition hover:bg-sky-50/50"
+                            class="group/level border-b border-b-slate-100 border-l-[3px]"
                             :class="[accent(document.visibility), viewingDeleted ? 'opacity-70' : 'cursor-pointer']"
                             @click="openRow($event, document)">
                             <td class="px-4 py-4">
@@ -526,9 +555,98 @@ export default defineComponent({
                                     a title reads the same length wherever it
                                     appears in a list.
                                 -->
-                                <span class="block max-w-[300px] truncate font-bold text-slate-800" :title="document.title">{{ document.title }}</span>
-                                <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                                    <VisibilityBadge :visibility="document.visibility" />
+                                <!--
+                                    The level leads the title, as a mark and
+                                    not a word. It is the same fact on every
+                                    row, so down a column it is the colour and
+                                    the symbol doing the reading long before
+                                    the word is — and the word cost a second
+                                    line under every title to say one thing.
+                                    In front of the title rather than after
+                                    it, because it qualifies what follows and
+                                    the titles then start on one edge, which
+                                    is what makes the column scannable.
+                                -->
+                                <!-- Centred against the pair, not against the
+                                     title: the circle marks the whole entry,
+                                     and sitting it on the first line made it
+                                     read as a mark on the title with the code
+                                     and the type hanging below it. -->
+                                <div class="flex items-center gap-3">
+                                    <VisibilityBadge :visibility="document.visibility" icon-only reveal-on-hover />
+                                    <div class="min-w-0">
+                                        <span class="block max-w-[300px] truncate font-medium text-slate-800" :title="document.title">{{ document.title }}</span>
+                                        <!--
+                                            What the document has accumulated,
+                                            under its own title: the version
+                                            the file is on, what has been said
+                                            about it, who it is addressed to,
+                                            how often it has been opened, and
+                                            how long its trail is. The code and the type have
+                                            columns of their own, so repeating
+                                            them here would be the same fact
+                                            twice on one row.
+
+                                            Marks and not words, for the
+                                            reason the Actions column is: the
+                                            three repeat on every row, so a
+                                            sentence per row is read once and
+                                            then skipped. Each carries the
+                                            sentence as a tooltip and as its
+                                            accessible name.
+
+                                            The comments and the trail are
+                                            always stated, zero included: they
+                                            are the same two facts about every
+                                            document, so a missing chip reads
+                                            as a row that was not measured
+                                            rather than as a nought, and the
+                                            three numbers only line up down
+                                            the column if they are always
+                                            there. The version is the
+                                            exception and is shown only once
+                                            there is more than one, because
+                                            "v1" is not a history — it is what
+                                            every file is.
+                                        -->
+                                        <span class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                                            <span
+                                                v-if="(document.file?.version ?? 1) > 1"
+                                                class="inline-flex items-center gap-1"
+                                                :title="'Version ' + document.file.version + ' — this file has been replaced'">
+                                                <i class="fa-solid fa-code-branch" aria-hidden="true"></i>
+                                                <span>v{{ document.file.version }}</span>
+                                            </span>
+                                            <span
+                                                class="inline-flex items-center gap-1"
+                                                :title="(document.comments_count ?? 0) + ' comment' + ((document.comments_count ?? 0) === 1 ? '' : 's')">
+                                                <i class="fa-solid fa-comment" aria-hidden="true"></i>
+                                                <span>{{ document.comments_count ?? 0 }}</span>
+                                            </span>
+                                            <span
+                                                class="inline-flex items-center gap-1"
+                                                :title="(document.recipients_count ?? 0) + ' person' + ((document.recipients_count ?? 0) === 1 ? '' : 's') + ' tagged on this document'">
+                                                <i class="fa-solid fa-user-group" aria-hidden="true"></i>
+                                                <span>{{ document.recipients_count ?? 0 }}</span>
+                                            </span>
+                                            <span
+                                                class="inline-flex items-center gap-1"
+                                                :title="'Opened ' + (document.views_count ?? 0) + ' time' + ((document.views_count ?? 0) === 1 ? '' : 's')">
+                                                <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                                                <span>{{ document.views_count ?? 0 }}</span>
+                                            </span>
+                                            <span
+                                                class="inline-flex items-center gap-1"
+                                                :title="(document.logs_count ?? 0) + ' entr' + ((document.logs_count ?? 0) === 1 ? 'y' : 'ies') + ' on the audit trail'">
+                                                <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
+                                                <span>{{ document.logs_count ?? 0 }}</span>
+                                            </span>
+                                        </span>
+                                    </div>
+                                </div>
+                                <div
+                                    v-if="(viewingDeleted && document.deleted_at) || (filters.tab === 'all' && document.shared_with_me)"
+                                    class="mt-2 flex flex-wrap items-center gap-1.5 pl-10">
                                     <!-- When it was withdrawn, on the tab where
                                          that is the only thing distinguishing
                                          one row from another. The level stays
@@ -549,10 +667,10 @@ export default defineComponent({
                                         every row is noise. The server only
                                         computes it there for the same reason.
                                     -->
-                                    <!-- The symbol alone, because it sits
-                                         beside a badge that is already a
-                                         word: two labelled pills on one line
-                                         read as two classifications. The
+                                    <!-- The symbol alone, for the reason the
+                                         level beside it is a symbol: two
+                                         labelled pills on one line read as
+                                         two classifications. The
                                          sentence is still there for a
                                          pointer and for a screen reader,
                                          which is the only form in which most
@@ -586,8 +704,22 @@ export default defineComponent({
                                     </span>
                                 </div>
                             </td>
-                            <td class="px-4 py-4 font-mono text-xs text-slate-600">{{ document.code }}</td>
-                            <td class="px-4 py-4 text-slate-600">{{ document.type }}</td>
+                            <td class="px-4 py-4 text-center">
+                                <!-- The code as a chip and not as running
+                                     text: it is an identifier somebody reads
+                                     character by character and quotes back,
+                                     so it is set apart from the prose around
+                                     it the way the application sets apart
+                                     everything else it issued. The type is
+                                     the label under it, in the register's own
+                                     small-caps. -->
+                                <span
+                                    class="inline-block max-w-full truncate rounded-md border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] font-semibold tracking-tight text-slate-700"
+                                    :title="document.code">{{ document.code }}</span>
+                                <span
+                                    class="mt-1 block truncate text-[11px] font-bold uppercase tracking-wide text-slate-500"
+                                    :title="document.type">{{ document.type }}</span>
+                            </td>
                             <td class="px-4 py-4">
                                 <!--
                                     The face comes from the live account and the
@@ -630,7 +762,7 @@ export default defineComponent({
                             </td>
                         </tr>
                         <tr v-if="documents.data.length === 0">
-                            <td colspan="5" class="px-4 py-12 text-center text-slate-500">
+                            <td colspan="4" class="px-4 py-12 text-center text-slate-500">
                                 <span v-if="filters.tab === 'shared'">Nothing has been shared with you yet.</span>
                                 <span v-else-if="filters.tab === 'deleted'">Nothing withdrawn. Documents you delete wait here until you restore them.</span>
                                 <span v-else-if="filters.tab === 'mine'">You have not uploaded any documents yet.</span>
@@ -829,6 +961,7 @@ export default defineComponent({
             :filters="filters"
             :types="types"
             :groups="groups"
+            :categories="categories"
             @close="filtering = false"
             @apply="applyFilters" />
     </AdminShell>

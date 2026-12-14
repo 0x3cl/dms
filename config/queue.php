@@ -39,7 +39,21 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION', null),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            'retry_after' => env('DB_QUEUE_RETRY_AFTER', 90),
+            /*
+             * Sized for the **longest** job on this connection, which is
+             * CopyBackupToGoogleDrive's 1500-second timeout: `retry_after` has
+             * to exceed a job's timeout, or the queue hands the job to a second
+             * worker while the first is still uploading and the archive goes up
+             * the wire twice.
+             *
+             * CreateBackup deliberately keeps its own tight 85 seconds rather
+             * than inheriting this window — a dump that has not finished in 85
+             * seconds on an office database has gone wrong rather than slow.
+             *
+             * Whoever raises either must raise this one **first**: the reverse
+             * order leaves a window in which a job outlives its own lease.
+             */
+            'retry_after' => env('DB_QUEUE_RETRY_AFTER', 1800),
             'after_commit' => false,
         ],
 

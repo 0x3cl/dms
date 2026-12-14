@@ -8,6 +8,7 @@ use App\Models\Document;
 use App\Models\DocumentComment;
 use App\Models\DocumentLog;
 use App\Services\Access\AccessResolver;
+use App\Support\Roles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -104,7 +105,7 @@ class DocumentCommentController extends Controller
         $mine = $comment->user_id !== null && (int) $comment->user_id === (int) $user->id;
         $theirs = $document->user_id !== null && (int) $document->user_id === (int) $user->id;
 
-        if (! $mine && ! $theirs && ! $user->hasRole(\App\Support\Roles::SUPERADMIN)) {
+        if (! $mine && ! $theirs && ! $user->hasRole(Roles::SUPERADMIN)) {
             return back()->with('error', 'You cannot delete that comment.');
         }
 

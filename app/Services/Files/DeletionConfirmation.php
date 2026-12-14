@@ -36,6 +36,13 @@ use Illuminate\Validation\ValidationException;
  * dialog is the only place the cost can be stated — and a row action sitting a
  * few pixels from Edit is exactly where a misclick lands.
  *
+ * Deleting a **backup archive** carries one too, and it is the strongest case of
+ * the three: an archive is the only copy of a state of this application that
+ * exists anywhere, the people it protects are not in the room and never were,
+ * and the thing somebody is confirming is not "remove this file" but "give up
+ * the ability to go back to this day". It is also the one act here whose cost is
+ * invisible on screen until it is needed.
+ *
  * `$purpose` is what binds a code to the act it was issued for: a code minted
  * for a withdrawal must not satisfy a purge, which is the one act nothing can
  * undo. Each purpose has its own session key for that reason.
@@ -47,8 +54,17 @@ class DeletionConfirmation
     /** Taking a document off the register; reversible, and still confirmed. */
     public const PURPOSE_WITHDRAW = 'withdraw';
 
-    /** Every purpose a code may be minted for. */
-    public const PURPOSES = [self::PURPOSE_PURGE, self::PURPOSE_WITHDRAW];
+    /** Erasing a stored backup archive. Nothing anywhere holds another copy. */
+    public const PURPOSE_BACKUP = 'backup';
+
+    /**
+     * Every purpose a code may be minted for.
+     *
+     * This constant is the whole server-side vocabulary: the minting endpoints
+     * validate against it, so a purpose nothing will ever check cannot be
+     * handed out — a code issued for nothing is a credential issued for nothing.
+     */
+    public const PURPOSES = [self::PURPOSE_PURGE, self::PURPOSE_WITHDRAW, self::PURPOSE_BACKUP];
 
     /** How long an issued code stays good. */
     private const TTL_SECONDS = 600;
@@ -107,6 +123,15 @@ class DeletionConfirmation
         throw ValidationException::withMessages(['confirmation' => $message]);
     }
 
+    /**
+     * The session key a purpose's code lives under.
+     *
+     * The `files.` prefix is a slight misnomer now that a backup archive is one
+     * of the purposes, and it is left alone deliberately: renaming it would
+     * invalidate every code already issued, so a dialog somebody has open right
+     * now would stop accepting the digits printed in front of them. The prefix
+     * is private to this class and nothing reads it.
+     */
     private function key(string $purpose): string
     {
         return "files.confirmation.{$purpose}";

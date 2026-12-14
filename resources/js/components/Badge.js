@@ -31,6 +31,19 @@ export default defineComponent({
     name: 'Badge',
     props: {
         tone: { type: String, default: 'slate' },
+        /**
+         * The mark alone, in a circle, for a pill carrying only an icon.
+         *
+         * The padding is swapped here rather than overridden by the caller: a
+         * class sent in from outside wins or loses by where it lands in the
+         * stylesheet rather than by what it means, so the one component that
+         * owns this shape is the one that has to state it. 1.75rem is the
+         * height the pill already resolves to (`py-1` over `leading-5`), and
+         * it is a *minimum* width rather than a fixed one: an icon alone sits
+         * in a circle, and anything the caller reveals beside it widens the
+         * pill instead of being clipped by it.
+         */
+        circle: { type: Boolean, default: false },
     },
     computed: {
         toneClass() {
@@ -38,7 +51,9 @@ export default defineComponent({
         },
     },
     template: `
-        <span class="inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold leading-5 uppercase" :class="toneClass">
+        <span
+            class="inline-flex items-center whitespace-nowrap rounded-full text-xs font-bold leading-5 uppercase"
+            :class="[toneClass, circle ? 'h-7 min-w-7 shrink-0 justify-center px-1.5' : 'px-3 py-1']">
             <slot />
         </span>
     `,

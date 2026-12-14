@@ -74,9 +74,20 @@ class WordCoverPage
                 return null;
             }
 
-            // Already stamped — a second cover page is not a correction of
-            // the first, and re-running must not stack them.
-            if (str_contains($rels, self::REL_ID)) {
+            /*
+             * Already stamped — a second cover page is not a correction of
+             * the first, and re-running must not stack them.
+             *
+             * Asked of **document.xml**, not of the relationships part, and
+             * that is the correction rather than a tidy-up. A document half
+             * stamped by the self-closing-root defect carries the cover block
+             * and no relationship, so asking the rels part answered "not
+             * stamped" about a document with a cover page already on its first
+             * page — and the repair for a missing relationship would have been
+             * a second cover. Either part naming the symbol means a stamp has
+             * been written; putting it right is `repair()`'s job.
+             */
+            if (str_contains($document, self::REL_ID) || str_contains($rels, self::REL_ID)) {
                 $zip->close();
 
                 return null;
@@ -105,6 +116,232 @@ class WordCoverPage
     }
 
     /**
+     * Declare the relationship a half-stamped document is missing, or null.
+     *
+     * **This exists because a defect shipped and the bytes it wrote are still
+     * on disk.** `withRelationship()` appended to `</Relationships>`, and a
+     * `.docx` carrying no images, hyperlinks or headers writes a self-closing
+     * `<Relationships/>` root — so on exactly those documents the cover block
+     * and the symbol were written and the one line making `r:embed` resolvable
+     * was not. Word calls that unreadable content; a browser renderer draws a
+     * broken image where the code should be; and the row said the bytes
+     * carried their code the whole time.
+     *
+     * Fixing the writer stops it happening again and does nothing for the
+     * documents already filed, which are the ones people are looking at. This
+     * is the other half: it writes the missing line and nothing else.
+     *
+     * **It is a repair and not a re-stamp.** Re-stamping would mean removing
+     * the cover and drawing a fresh one, which rewrites the author's document
+     * to fix a line of ours — and `coverFor()` reads the document's *current*
+     * title and classification, so a document reclassified since would come
+     * back saying something the printed copy does not. The block that is there
+     * is the block `add()` wrote. All it lacks is the pointer.
+     *
+     * Returns null when there is nothing to repair, which is every correctly
+     * stamped document and every document that was never stamped — so this is
+     * safe to run over a whole store.
+     */
+    public function repair(string $bytes): ?string
+    {
+        $source = tempnam(sys_get_temp_dir(), 'docx');
+        $working = tempnam(sys_get_temp_dir(), 'docx');
+
+        try {
+            file_put_contents($source, $bytes);
+            copy($source, $working);
+
+            $zip = new ZipArchive;
+
+            if ($zip->open($working) !== true) {
+                return null;
+            }
+
+            $document = $zip->getFromName('word/document.xml');
+            $rels = $zip->getFromName('word/_rels/document.xml.rels');
+            $types = $zip->getFromName('[Content_Types].xml');
+            $media = $zip->getFromName(self::MEDIA_PATH);
+
+            if ($document === false || $rels === false || $types === false) {
+                $zip->close();
+
+                return null;
+            }
+
+            /*
+             * Three conditions, and all three are what *this* defect looks
+             * like: our cover block is in the document, our relationship is
+             * not declared, and the symbol is in the archive waiting to be
+             * pointed at. A document missing the symbol itself is a different
+             * fault and is left alone — inventing a QR label here would mean
+             * drawing one from a tracking code this class has never been told.
+             */
+            if (! str_contains($document, self::REL_ID)
+                || str_contains($rels, self::REL_ID)
+                || ! is_string($media) || $media === '') {
+                $zip->close();
+
+                return null;
+            }
+
+            $zip->addFromString('word/_rels/document.xml.rels', $this->withRelationship($rels));
+            // The PNG default goes in the same breath: a document that lost
+            // the relationship through this defect may equally have been one
+            // with no images, and Word refuses an undeclared part.
+            $zip->addFromString('[Content_Types].xml', $this->withPngType($types));
+
+            $zip->close();
+
+            $repaired = (string) file_get_contents($working);
+
+            return $this->verify($repaired) ? $repaired : null;
+        } catch (Throwable $e) {
+            Log::warning('Repairing a stamped Word document failed; its bytes are unchanged.', [
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
+        } finally {
+            @unlink($source);
+            @unlink($working);
+        }
+    }
+
+    /**
+     * Return the document with **our** cover page taken out, or null.
+     *
+     * The document editor needs this, and the reason is worth stating
+     * precisely. A cover page is *this application's* mark, not the author's
+     * content — so the editor must neither show it as editable text nor carry
+     * it forward. `WordDocumentConverter` reads a subset with no images and no
+     * page geometry, so leaving the block in place would flatten the symbol
+     * away and turn the code, the title and the provenance into five ordinary
+     * paragraphs somebody can retype or delete. The honest cycle is to strip
+     * the mark before editing and let `DocumentRegistrar::stampFile()` draw a
+     * fresh one after the save, which is what it already does after any other
+     * replacement.
+     *
+     * **It removes exactly what `add()` wrote, and refuses anything else.**
+     * The block is inserted immediately after `<w:body>` and ends with
+     * `pageBreak()`, so its extent is known rather than guessed: the span runs
+     * from the body's first child to the end of the first page-break
+     * paragraph, and it is only removed when `REL_ID` — the relationship
+     * `add()` minted for the symbol — appears inside that span. Without that
+     * last condition this would be "delete everything before the first page
+     * break", which on a document whose author put one there deletes their
+     * first page.
+     *
+     * A document stamped by some earlier shape of this code, or by anything
+     * else, matches nothing and comes back null — and the editor then refuses
+     * to open it rather than quietly editing a mark it cannot redraw.
+     *
+     * The symbol part and its relationship are deliberately **left in place**.
+     * They are unreferenced once the paragraph is gone, which Word and PHPWord
+     * both tolerate, and these bytes are a scratch copy fed to a converter
+     * rather than anything this stores — so rewriting two more parts would be
+     * risk taken for no gain.
+     */
+    public function remove(string $bytes): ?string
+    {
+        $source = tempnam(sys_get_temp_dir(), 'docx');
+        $working = tempnam(sys_get_temp_dir(), 'docx');
+
+        try {
+            file_put_contents($source, $bytes);
+            copy($source, $working);
+
+            $zip = new ZipArchive;
+
+            if ($zip->open($working) !== true) {
+                return null;
+            }
+
+            $document = $zip->getFromName('word/document.xml');
+
+            /*
+             * Anchored on `word/document.xml` and not on the relationships
+             * part, because the paragraph is the thing being removed and its
+             * `r:embed` is the most direct evidence it is ours. It also
+             * repairs rather than refuses: a document stamped before the
+             * self-closing-root bug above was fixed has the paragraph and no
+             * relationship, and opening it in the editor re-stamps it
+             * correctly on save.
+             */
+            if ($document === false || ! str_contains($document, self::REL_ID)) {
+                $zip->close();
+
+                return null;
+            }
+
+            $stripped = $this->withoutCover($document);
+
+            if ($stripped === null) {
+                $zip->close();
+
+                return null;
+            }
+
+            $zip->addFromString('word/document.xml', $stripped);
+            $zip->close();
+
+            $result = (string) file_get_contents($working);
+
+            // Checked like the insert is, and for the same reason: a part this
+            // mangled would be reported by Word as unreadable content, and
+            // here it would reach a converter that cannot say why. `parses()`
+            // and not `verify()` — see that pair for why.
+            return $this->parses($result) ? $result : null;
+        } catch (Throwable $e) {
+            Log::warning('Removing a cover page from a Word document failed; its bytes are unchanged.', [
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
+        } finally {
+            @unlink($source);
+            @unlink($working);
+        }
+    }
+
+    /**
+     * Cut the cover block out of `word/document.xml`, or refuse.
+     *
+     * The mirror of `withCover()`, and it refuses in the same situations: a
+     * body it cannot find the start of, and now also a body whose first
+     * content is not a block of ours.
+     */
+    private function withoutCover(string $document): ?string
+    {
+        $body = strpos($document, '<w:body>');
+
+        if ($body === false) {
+            return null;
+        }
+
+        $start = $body + strlen('<w:body>');
+        $break = strpos($document, $this->pageBreak(), $start);
+
+        if ($break === false) {
+            return null;
+        }
+
+        $end = $break + strlen($this->pageBreak());
+        $span = substr($document, $start, $end - $start);
+
+        /*
+         * The symbol has to be *inside* the span being removed. A document
+         * whose author put a page break on their own first page would
+         * otherwise lose that page, with the stamp sitting somewhere further
+         * down — the one failure that would be both silent and unrecoverable.
+         */
+        if (! str_contains($span, self::REL_ID)) {
+            return null;
+        }
+
+        return substr($document, 0, $start).substr($document, $end);
+    }
+
+    /**
      * Point a relationship at the symbol.
      *
      * Appended before the closing tag rather than parsed and re-serialised,
@@ -118,7 +355,32 @@ class WordCoverPage
             .' Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"'
             .' Target="media/doctrack-code.png"/>';
 
-        return str_replace('</Relationships>', $relationship.'</Relationships>', $rels);
+        if (str_contains($rels, '</Relationships>')) {
+            return str_replace('</Relationships>', $relationship.'</Relationships>', $rels);
+        }
+
+        /*
+         * **A document with no relationships at all has a self-closing root**,
+         * and this was a real defect rather than a hypothetical: a `.docx`
+         * carrying no images, no hyperlinks and no headers writes
+         * `<Relationships …/>`, so the `str_replace` above matched nothing,
+         * the symbol's relationship was never added — and `verify()` passed
+         * anyway, because it only checked that the parts still parsed. The
+         * result was a stored document whose `r:embed` named a relationship
+         * that did not exist, which Word reports as unreadable content, with
+         * the row claiming the bytes carried their code.
+         *
+         * Found by the document editor refusing every stamped Word document on
+         * an installation: `remove()` could not recognise a cover page that
+         * `add()` had written only half of. `verify()` now asserts the
+         * relationship landed, so this cannot be half-written again.
+         */
+        return (string) preg_replace(
+            '/<Relationships([^>]*)\/>/',
+            '<Relationships$1>'.$relationship.'</Relationships>',
+            $rels,
+            1,
+        );
     }
 
     /**
@@ -268,7 +530,67 @@ class WordCoverPage
      * the symbol is confirmed present — a relationship pointing at a missing
      * target is exactly the kind of damage that survives a naive check.
      */
+    /**
+     * Did `add()` produce a stamped document Word will actually open?
+     *
+     * Three things, and the second is the one experience added. The parts have
+     * to parse; the symbol's **relationship has to be there**, because a part
+     * can be perfectly well-formed and still be missing the single line that
+     * makes `r:embed` resolvable — which is exactly the shape the
+     * self-closing-root bug took, and it was stored and marked as stamped for
+     * months; and the symbol itself has to be in the archive.
+     */
     private function verify(string $bytes): bool
+    {
+        return $this->inArchive($bytes, function (ZipArchive $zip): bool {
+            if (! $this->partsParse($zip)) {
+                return false;
+            }
+
+            $rels = $zip->getFromName('word/_rels/document.xml.rels');
+            $media = $zip->getFromName(self::MEDIA_PATH);
+
+            return is_string($rels)
+                && str_contains($rels, self::REL_ID)
+                && is_string($media)
+                && $media !== '';
+        });
+    }
+
+    /**
+     * Did `remove()` produce a document Word will still open?
+     *
+     * Deliberately **not** `verify()`, and the difference is the point: what
+     * comes out of a removal is an *unstamped* document, so asserting the
+     * symbol's relationship there would be asserting the opposite of what
+     * just happened. Reusing it did exactly that, and the symptom was the
+     * editor refusing every stamped Word document on an installation.
+     */
+    private function parses(string $bytes): bool
+    {
+        return $this->inArchive($bytes, fn (ZipArchive $zip): bool => $this->partsParse($zip));
+    }
+
+    /** Do the three parts this class touches exist and parse? */
+    private function partsParse(ZipArchive $zip): bool
+    {
+        foreach (['word/document.xml', 'word/_rels/document.xml.rels', '[Content_Types].xml'] as $part) {
+            $xml = $zip->getFromName($part);
+
+            if ($xml === false || simplexml_load_string($xml) === false) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Open these bytes as an archive, ask one question, and clean up.
+     *
+     * @param  callable(ZipArchive): bool  $question
+     */
+    private function inArchive(string $bytes, callable $question): bool
     {
         $path = tempnam(sys_get_temp_dir(), 'check');
 
@@ -281,26 +603,10 @@ class WordCoverPage
                 return false;
             }
 
-            $parts = [
-                'word/document.xml',
-                'word/_rels/document.xml.rels',
-                '[Content_Types].xml',
-            ];
-
-            foreach ($parts as $part) {
-                $xml = $zip->getFromName($part);
-
-                if ($xml === false || simplexml_load_string($xml) === false) {
-                    $zip->close();
-
-                    return false;
-                }
-            }
-
-            $media = $zip->getFromName(self::MEDIA_PATH);
+            $answer = $question($zip);
             $zip->close();
 
-            return is_string($media) && $media !== '';
+            return $answer;
         } catch (Throwable) {
             return false;
         } finally {

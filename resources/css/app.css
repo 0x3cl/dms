@@ -13,6 +13,15 @@
 @import '@fortawesome/fontawesome-free/css/fontawesome.css';
 @import '@fortawesome/fontawesome-free/css/solid.css';
 @import '@fortawesome/fontawesome-free/css/regular.css';
+/*
+ * Brands carries one glyph this application uses — Google Drive — and it is
+ * not decoration: it marks the button that hands this install's backups to an
+ * outside account, on the sidebar entry, the connect button, the trail and the
+ * bell. Without this import those four render as nothing at all, which is the
+ * quiet failure a missing icon family always is: no error, no fallback, just a
+ * gap where the only mark saying "this leaves the building" should be.
+ */
+@import '@fortawesome/fontawesome-free/css/brands.css';
 
 @import '@fontsource/poppins/400.css';
 @import '@fontsource/poppins/500.css';
@@ -73,6 +82,56 @@
         padding-right: 3.5rem !important;
     }
 
+    /*
+     * A select in the editor's ribbon, where the form-field geometry is
+     * wrong.
+     *
+     * The rule above reserves 3.5rem to the right of every select for the
+     * chevron, which is right for a full-width field on a form and absurd on
+     * a toolbar control: a 76px size box spent 56px of itself on padding, so
+     * "12" sat squeezed against the arrow with its own text ellipsized. The
+     * chevron moves in and shrinks to match the 36px controls it sits
+     * between, and `!important` is answered with `!important` because that is
+     * what the base rule used.
+     */
+    /*
+     * A key on an editor ribbon, and the separator between groups of them.
+     *
+     * Stated once because there are now two ribbons — the document editor's
+     * and the workbook editor's — holding some forty controls between them,
+     * and a toolbar whose buttons are spelled out inline is a toolbar where
+     * the thirty-first is a pixel different from the thirtieth. `.ribbon-on`
+     * is the pressed state, which is a real distinction here: on a grid it
+     * says what the *selected cells* already carry, so it has to be legible
+     * at a glance rather than decorative.
+     */
+    .ribbon-key {
+        @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm text-slate-600 transition hover:bg-white hover:text-[#07559e] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent;
+    }
+
+    .ribbon-on {
+        @apply bg-white text-[#07559e] shadow-sm;
+    }
+
+    .ribbon-split {
+        @apply mx-1.5 h-6 w-px shrink-0 bg-slate-300;
+    }
+
+    /* The colour a key would apply, as a bar under its glyph. */
+    .ribbon-ink {
+        @apply absolute bottom-1 left-1/2 h-1 w-5 -translate-x-1/2 rounded-full border border-slate-300;
+    }
+
+    .ribbon-key {
+        @apply relative;
+    }
+
+    .ribbon-select {
+        background-position: right 0.5rem center;
+        background-size: 0.75rem;
+        padding-right: 1.75rem !important;
+    }
+
     .required-label::after {
         color: var(--color-rose-600);
         content: ' *';
@@ -119,6 +178,192 @@
     label:has(input[aria-invalid]):not(:has(.required-label)) > span::after {
         color: var(--color-rose-600);
         content: ' *';
+    }
+
+    /*
+     * The document editor's writing surface.
+     *
+     * Tailwind's preflight strips the browser's default styling from every
+     * heading, list and table, which is right for an application's chrome and
+     * exactly wrong here: inside a contenteditable the author is applying
+     * *document* formatting, and a heading that looks identical to body text
+     * means a toolbar button with no visible effect. So the surface puts the
+     * document defaults back, scoped to itself, rather than the editor
+     * decorating each element it inserts — `execCommand` writes bare tags, and
+     * nothing in the page can reach inside them to add classes.
+     *
+     * The values are the brand's own type scale rather than the browser's, so
+     * what somebody writes here reads like the rest of the application. They
+     * are deliberately *not* a claim about what the saved `.docx` will look
+     * like: that document carries Word's heading styles, which is what the
+     * person opening it in Word expects. See WordDocumentConverter.
+     */
+    .doc-surface {
+        line-height: 1.7;
+    }
+
+    /*
+     * The page, and the thing it sits on.
+     *
+     * A writing surface drawn as a panel with wide padding reads as a form
+     * field: the person cannot tell where the document ends and the
+     * application begins, which is the complaint this answers. A sheet with
+     * an edge and a shadow on a grey field is the oldest convention in the
+     * category and it is doing real work — it says "this rectangle is the
+     * document" without a word of explanation.
+     *
+     * The shadow is written out rather than borrowed from `shadow-xl`,
+     * because what is wanted is a sheet lying *on* the canvas — a tight dark
+     * contact edge and a short spread — and not the floating-card shadow the
+     * scale is tuned for. The hairline ring keeps the edge legible in the
+     * dark theme, where the canvas and the sheet are much closer in value
+     * and the shadow alone all but disappears.
+     */
+    .doc-sheet {
+        box-shadow:
+            0 1px 2px rgb(15 23 42 / 0.16),
+            0 8px 24px -8px rgb(15 23 42 / 0.28);
+        outline: 1px solid var(--color-slate-300);
+        outline-offset: -1px;
+    }
+
+    /*
+     * A faint inset at the top of the canvas, so the ribbon reads as being
+     * above the page rather than attached to it — the same cue a scroll
+     * region gets everywhere else in the application.
+     */
+    .doc-canvas {
+        box-shadow: inset 0 1px 3px rgb(15 23 42 / 0.12);
+    }
+
+    .doc-surface h1,
+    .doc-surface h2,
+    .doc-surface h3,
+    .doc-surface h4 {
+        @apply mt-6 mb-2 font-bold text-slate-900;
+        line-height: 1.3;
+    }
+
+    .doc-surface h1 {
+        @apply text-2xl;
+    }
+
+    .doc-surface h2 {
+        @apply text-xl;
+    }
+
+    .doc-surface h3 {
+        @apply text-lg;
+    }
+
+    .doc-surface h4 {
+        @apply text-base;
+    }
+
+    .doc-surface p {
+        @apply my-3;
+    }
+
+    /* An empty paragraph is a blank line somebody left on purpose, and with no
+       height it is a line they cannot put the caret on. */
+    .doc-surface p:empty::after {
+        content: '\00a0';
+    }
+
+    /*
+     * A page break: a spacer, nothing more.
+     *
+     * Where the page ends and the next begins is decided by
+     * `RichTextEditor`'s layout pass, which writes this one's height and
+     * paints the gutter onto the surface — a band drawn on an element inside
+     * the margin would stop short of both edges of the paper. The height here
+     * is only what a break looks like before it has been measured.
+     */
+    .doc-surface hr {
+        @apply my-0 border-0;
+        height: 9rem;
+    }
+
+    .doc-surface ul,
+    .doc-surface ol {
+        @apply my-3 pl-8;
+    }
+
+    .doc-surface ul {
+        list-style: disc outside;
+    }
+
+    .doc-surface ol {
+        list-style: decimal outside;
+    }
+
+    .doc-surface ul ul,
+    .doc-surface ol ol {
+        @apply my-0;
+    }
+
+    .doc-surface li {
+        @apply my-1;
+    }
+
+    /*
+     * A picture, bounded by the page it is on.
+     *
+     * The document holds a picture at whatever size it was taken at, which on
+     * a phone camera is several times the width of an A4 page — so without
+     * this the surface scrolls sideways and the caret goes somewhere the
+     * writer cannot see. `height: auto` keeps the aspect ratio, because a
+     * squashed photograph in an editor reads as the editor having damaged it.
+     *
+     * It is a *display* bound and nothing else: the stored bytes are the
+     * bytes, and what the `.docx` carries is the picture at full size, which
+     * is what Word will scale to its own page.
+     */
+    .doc-surface img {
+        @apply my-3 block h-auto max-w-full rounded;
+    }
+
+    /*
+     * How a picture's layout is *shown*, which is a likeness and not a
+     * rendering.
+     *
+     * `data-wrap` is the one word that travels to the `.docx` — square,
+     * behind text, in front of text — and two of those three cannot honestly
+     * be drawn on a `contenteditable`: text flowing over or under an image
+     * needs the image taken out of the flow, and an image out of the flow is
+     * one the caret can neither reach nor delete. So wrapping is drawn (a
+     * float, which is what "square" means on a page) and layering is
+     * *indicated*: a dashed ring, and a faded picture for behind. The panel
+     * says the word as well, because a cue nobody can decode is decoration.
+     *
+     * This is the same stance as the missing pagination above it: the editor
+     * shows what it can keep and states what it cannot.
+     */
+    .doc-surface img[data-wrap='square'] {
+        @apply mr-5 mb-2 float-left;
+    }
+
+    .doc-surface img[data-wrap='behind'] {
+        opacity: 0.5;
+    }
+
+    .doc-surface img[data-wrap='behind'],
+    .doc-surface img[data-wrap='front'] {
+        outline: 1px dashed var(--color-slate-400);
+        outline-offset: 2px;
+    }
+
+    .doc-surface a {
+        @apply text-[#07559e] underline;
+    }
+
+    .doc-surface table {
+        @apply my-4 w-full border-collapse;
+    }
+
+    .doc-surface td,
+    .doc-surface th {
+        @apply border border-slate-300 px-3 py-2 align-top;
     }
 }
 
@@ -954,13 +1199,61 @@ html.dark .text-violet-500 {
  * both themes for the same reason a printed page does.
  */
 .office-render .docx-wrapper {
-    background: transparent;
-    padding: 0;
+    /*
+     * The canvas the pages sit on, replacing the library's own flat grey.
+     *
+     * A document preview drawn flush against its container reads as a slab of
+     * text rather than as a document: with no field behind it and no edge on
+     * it, there is nothing on screen saying where the page stops and the
+     * application starts. This is the same arrangement the editor's writing
+     * surface uses, and for the same reason — a sheet on a field is the oldest
+     * convention in the category and it is doing real work.
+     *
+     * A token rather than a literal, so it follows the dark theme. The
+     * *sheet* deliberately does not: a page is white in both themes for the
+     * same reason a printed one is, and recolouring it would misrepresent
+     * what the person is looking at.
+     */
+    background: var(--color-slate-200);
+    padding: 1.5rem 1rem;
+    gap: 1.5rem;
 }
 
 .office-render .docx {
     margin: 0 auto;
-    box-shadow: none;
+
+    /*
+     * The page, with an edge.
+     *
+     * Written out rather than taken from the `shadow-*` scale, exactly as
+     * `.doc-sheet` is: what is wanted is a sheet lying *on* the canvas — a
+     * tight contact edge and a short spread — and not the floating-card
+     * shadow that scale is tuned for. The hairline outline keeps the edge
+     * legible in the dark theme, where canvas and sheet are much closer in
+     * value and the shadow alone all but disappears.
+     */
+    box-shadow:
+        0 1px 2px rgb(15 23 42 / 0.16),
+        0 8px 24px -8px rgb(15 23 42 / 0.28);
+    outline: 1px solid var(--color-slate-300);
+    outline-offset: -1px;
+
+    /*
+     * A page margin for a document that declares none.
+     *
+     * `docx-preview` writes the document's own `w:pgMar` as **inline**
+     * padding, and inline always beats a stylesheet rule — so this applies
+     * only where the file states no margins at all, and a document that
+     * states them is untouched. That is the right semantics rather than a
+     * trick: the document decides its own layout, and this is what to draw
+     * when it has not said.
+     *
+     * It is not hypothetical. A section carrying only `w:pgSz` is valid OOXML
+     * and renders with the text hard against all four edges — which reads as
+     * a broken preview, because no word processor has ever produced a page
+     * like it. One inch, which is Word's own default.
+     */
+    padding: 1in;
 
     /*
      * Each `.docx` is one page of the document — but only where the document
@@ -1020,4 +1313,50 @@ html.dark .text-violet-500 {
 .office-sheet th {
     background: #f8fafc;
     font-weight: 700;
+}
+
+/*
+ * The register's rows wash in from their own left edge.
+ *
+ * A plain `hover:bg-…` states the same thing and states it everywhere at
+ * once, which on a table of fifty rows reads as a flicker rather than as a
+ * row answering the pointer. This paints a gradient that begins at the accent
+ * border — the colour already saying what the document's level is — and fades
+ * out across the row, and animates its *size* rather than its colour, so the
+ * wash arrives from the border outwards.
+ *
+ * `background-size` is the animated property because a gradient's own stops
+ * cannot be transitioned; the image is painted once and the box it is painted
+ * into is what grows. No-repeat, or the 0-width image tiles across the row.
+ *
+ * The tint is the level's own hue two steps lighter, through the `--color-*`
+ * custom properties rather than a literal, so the dark theme's remap reaches
+ * it like everything else.
+ *
+ * It sits outside `@layer` for the reason the dark-theme rules do: Tailwind's
+ * utilities are layered, and a layered rule loses to an unlayered one
+ * whatever its specificity — which is what lets `background-size` here beat
+ * nothing at all and keeps the row's own `transition` utility working.
+ */
+.row-wash {
+    background-image: linear-gradient(to right, var(--row-wash-tint, transparent), transparent 70%);
+    background-repeat: no-repeat;
+    background-size: 0 100%;
+    transition: background-size 450ms ease-out;
+}
+
+.row-wash:hover {
+    background-size: 100% 100%;
+}
+
+.row-wash-public {
+    --row-wash-tint: var(--color-emerald-100);
+}
+
+.row-wash-private {
+    --row-wash-tint: var(--color-amber-100);
+}
+
+.row-wash-confidential {
+    --row-wash-tint: var(--color-rose-100);
 }

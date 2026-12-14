@@ -10,12 +10,19 @@ import ConfirmActionModal from './ConfirmActionModal';
  * below the fold. The draft lives here and only Apply navigates, so closing
  * with the X discards it.
  *
- * It holds exactly what `DocumentController::index()` reads, which today is
- * the document type. That is deliberately not padded out with controls the
- * server would ignore — a filter that changes nothing is worse than a filter
- * that is missing, because the reader believes they have narrowed the list.
- * The grid is already two columns wide so a second filter drops in beside
- * this one without a layout change.
+ * It holds exactly what `DocumentController::index()` reads, and is
+ * deliberately not padded out with controls the server would ignore — a filter
+ * that changes nothing is worse than a filter that is missing, because the
+ * reader believes they have narrowed the list.
+ *
+ * **Three of its controls are about "what kind", and they are three different
+ * questions rather than one spelled three ways.** `Type category` is how the
+ * office arranges its type picker, `Document type` is what somebody filed the
+ * document as, and `File type` is what the bytes actually are. The first two
+ * are rows in `document_type_groups` and `document_types`; the third is
+ * `App\Enums\FileCategory`, read off the file's extension. They disagree
+ * routinely — a document filed as "Dataset or Spreadsheet" may hold a `.docx`
+ * — which is exactly why answering "show me the spreadsheets" needs the third.
  *
  * The type is matched by **id**, not by name: a type is a row, so a filter
  * saved in somebody's bookmark survives that type being renamed.
@@ -32,11 +39,22 @@ export default defineComponent({
         types: { type: Array, default: () => [] },
         /** The type groups — the office's own categories. */
         groups: { type: Array, default: () => [] },
+        /**
+         * The kinds of file — spreadsheets, images and so on, from
+         * `FileCategory`.
+         *
+         * Every kind, not the kinds this register happens to hold: it is the
+         * same list the file manager's own filter offers, because the word
+         * means the same thing in both and a vocabulary that changes with the
+         * contents reads as a control that is broken.
+         */
+        categories: { type: Array, default: () => [] },
     },
     setup(props, { emit }) {
         const blank = {
             group: '',
             type: '',
+            category: '',
             visibility: '',
             from: '',
             to: '',
@@ -115,58 +133,79 @@ export default defineComponent({
         wider
         @close="$emit('close')"
         @confirm="apply">
-        <div class="space-y-4 text-left">
-            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Category</span>
-                    <select v-model="draft.group" class="field">
-                        <option value="">All categories</option>
-                        <option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}</option>
-                    </select>
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Document type</span>
-                    <select v-model="draft.type" class="field">
-                        <option value="">All types</option>
-                        <option v-for="type in typeOptions" :key="type.id" :value="type.id">{{ type.name }}</option>
-                    </select>
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Visibility</span>
-                    <select v-model="draft.visibility" class="field">
-                        <option value="">Any visibility</option>
-                        <option v-for="option in visibilities" :key="option.value" :value="option.value">{{ option.label }}</option>
-                    </select>
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Filed from</span>
-                    <input v-model="draft.from" type="date" class="field" />
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Filed until</span>
-                    <input v-model="draft.to" type="date" class="field" />
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Sort by</span>
-                    <select v-model="draft.sort" class="field">
-                        <option v-for="option in sorts" :key="option.value" :value="option.value">{{ option.label }}</option>
-                    </select>
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Order</span>
-                    <select v-model="draft.direction" class="field">
-                        <option value="desc">Newest or Z to A first</option>
-                        <option value="asc">Oldest or A to Z first</option>
-                    </select>
-                </label>
-            </div>
+        <template #default>
+            <div class="space-y-4 text-left">
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Type category</span>
+                        <select v-model="draft.group" class="field">
+                            <option value="">All categories</option>
+                            <option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}</option>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Document type</span>
+                        <select v-model="draft.type" class="field">
+                            <option value="">All types</option>
+                            <option v-for="type in typeOptions" :key="type.id" :value="type.id">{{ type.name }}</option>
+                        </select>
+                    </label>
+                    <!--
+                        What the **file** is, beside what the document was filed
+                        as. The two disagree in practice and both answers are
+                        wanted: a document filed under "Dataset or Spreadsheet"
+                        may hold a Word file, so "show me the spreadsheets"
+                        cannot be answered from the type without lying.
 
-            <div v-if="active" class="flex justify-start">
-                <button type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-700 transition hover:bg-slate-50" @click="reset">
-                    <i class="fa-solid fa-rotate-left mr-1.5" aria-hidden="true"></i>Clear filters
-                </button>
+                        The whole vocabulary, matching the file manager's own
+                        filter: an empty result is a complete answer, where a
+                        dropdown holding one entry looks like a fault.
+                    -->
+                    <label v-if="categories.length" class="block">
+                        <span class="text-sm font-semibold text-slate-700">File type</span>
+                        <select v-model="draft.category" class="field">
+                            <option value="">Any file type</option>
+                            <option v-for="option in categories" :key="option.value" :value="option.value">{{ option.label }}</option>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Visibility</span>
+                        <select v-model="draft.visibility" class="field">
+                            <option value="">Any visibility</option>
+                            <option v-for="option in visibilities" :key="option.value" :value="option.value">{{ option.label }}</option>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Filed from</span>
+                        <input v-model="draft.from" type="date" class="field" />
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Filed until</span>
+                        <input v-model="draft.to" type="date" class="field" />
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Sort by</span>
+                        <select v-model="draft.sort" class="field">
+                            <option v-for="option in sorts" :key="option.value" :value="option.value">{{ option.label }}</option>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Order</span>
+                        <select v-model="draft.direction" class="field">
+                            <option value="desc">Newest or Z to A first</option>
+                            <option value="asc">Oldest or A to Z first</option>
+                        </select>
+                    </label>
+                </div>
+
             </div>
-        </div>
+        </template>
+
+        <template v-if="active" #actions>
+            <button type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-700 transition hover:bg-slate-50" @click="reset">
+                <i class="fa-solid fa-rotate-left mr-1.5" aria-hidden="true"></i>Clear filters
+            </button>
+        </template>
     </ConfirmActionModal>
 `,
 });

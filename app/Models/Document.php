@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\DocumentFiling;
 use App\Enums\DocumentStamp;
 use App\Enums\DocumentVisibility;
+use App\Enums\FileCategory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -485,6 +486,41 @@ class Document extends Model
             'uploaded_at' => null,
             'preview' => null,
         ];
+    }
+
+    /**
+     * Narrow the register to documents whose **file** is of this kind.
+     *
+     * A different question from the type and from the type's group, and the
+     * register needs all three because they disagree in practice. The type is
+     * what somebody filed the document *as* — "Dataset or Spreadsheet" — and
+     * its group is how the office arranges that picker; neither says anything
+     * about the bytes. A document filed under "Dataset or Spreadsheet" whose
+     * file is a `.docx` is an ordinary thing, so "show me the spreadsheets"
+     * cannot be answered from the type without lying.
+     *
+     * Resolved through `FileCategory`, which already maps extensions onto the
+     * handful of words people search with and is the same class the file
+     * manager's own filter and the upload policy's screen read. Restating that
+     * mapping here would be a second answer to "what is a spreadsheet", in the
+     * module least likely to be updated when a format is added.
+     *
+     * `whereHas` rather than a join: the register's tabs already join through
+     * `document_recipients`, and a second join would need every column in the
+     * query qualified against a table some tabs do not have.
+     *
+     * @param  Builder<Document>  $query
+     * @return Builder<Document>
+     */
+    public function scopeOfFileCategory(Builder $query, ?FileCategory $category): Builder
+    {
+        return $query->when(
+            $category !== null,
+            fn (Builder $query) => $query->whereHas(
+                'file',
+                fn ($files) => $category->scope($files),
+            ),
+        );
     }
 
     public function scopeMatching(Builder $query, string $term): Builder

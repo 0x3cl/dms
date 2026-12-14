@@ -287,6 +287,35 @@ final class FileTypes
     }
 
     /**
+     * Which extension a MIME type belongs to, or null.
+     *
+     * The inverse of `mimeTypes()`, derived from the same catalogue rather
+     * than written out as a second map — which is the rule this class exists
+     * to hold: `inlineTypes()` and `isPlainText()` are both derived for the
+     * same reason, and the `allowed_extensions` / `allowed_mime_types` split
+     * the upload policy collapsed is what happens when they are not.
+     *
+     * The **canonical** type decides it. An alias is a type a sniffer
+     * sometimes reports for a format, which is the right reading when the
+     * question is "does this file's claim hold up" and the wrong one here,
+     * where the question is "what is this, filed under one name": `text/plain`
+     * is an alias of `.rtf`, and answering `rtf` for a plain text file would
+     * name the wrong format with no one to contradict it.
+     */
+    public static function extensionForMimeType(string $mimeType): ?string
+    {
+        $mimeType = strtolower(trim($mimeType));
+
+        foreach (self::CATALOGUE as $extension => $entry) {
+            if (strtolower((string) ($entry['mimes'][0] ?? '')) === $mimeType) {
+                return $extension;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Is this format readable as plain text?
      *
      * Derived from the catalogue's **canonical** type rather than written out

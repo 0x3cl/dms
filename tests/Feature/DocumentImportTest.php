@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Document;
 use App\Models\DocumentType;
+use App\Models\File;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -106,7 +107,7 @@ class DocumentImportTest extends TestCase
 
         $this->artisan('files:import-documents')->assertSuccessful();
 
-        $this->assertSame(1, \App\Models\File::query()->count());
+        $this->assertSame(1, File::query()->count());
         $this->assertSame($firstPath, Document::sole()->refresh()->file->path);
     }
 
@@ -117,7 +118,7 @@ class DocumentImportTest extends TestCase
         $this->artisan('files:import-documents', ['--dry-run' => true])->assertSuccessful();
 
         $this->assertNull(Document::sole()->file_id);
-        $this->assertSame(0, \App\Models\File::query()->count());
+        $this->assertSame(0, File::query()->count());
     }
 
     /**
@@ -134,7 +135,7 @@ class DocumentImportTest extends TestCase
         $this->artisan('files:import-documents')->assertSuccessful();
 
         $this->assertNull($document->refresh()->file_id);
-        $this->assertSame(0, \App\Models\File::query()->count());
+        $this->assertSame(0, File::query()->count());
     }
 
     /**

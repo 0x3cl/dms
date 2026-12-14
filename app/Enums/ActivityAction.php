@@ -47,6 +47,30 @@ enum ActivityAction: string
     case VisibilityChanged = 'visibility_changed';
     case OwnershipTransferred = 'ownership_transferred';
 
+    /*
+     * Backups.
+     *
+     * These sit on the activity trail rather than in a log of their own because
+     * the trail is already the answer to "what happened to this installation's
+     * files", and a backup is the largest thing that ever happens to them. They
+     * are behind `activity-trails.read` like everything else here, which is the
+     * right audience: a copy of the whole store having been taken, and by whom,
+     * is not something an ordinary reader needs and not something it should take
+     * a second report to find.
+     *
+     * There is no `BackupDownloaded`. Taking a copy of an archive is
+     * `Downloaded`, reusing the case `releases()` already describes — a dump
+     * leaving the server is the most consequential member of that set, not a
+     * different kind of act.
+     */
+    case BackupRequested = 'backup_requested';
+    case BackupCompleted = 'backup_completed';
+    case BackupFailed = 'backup_failed';
+    case BackupDeleted = 'backup_deleted';
+    case BackupScheduleChanged = 'backup_schedule_changed';
+    case CloudBackupConnected = 'cloud_backup_connected';
+    case CloudBackupDisconnected = 'cloud_backup_disconnected';
+
     public function label(): string
     {
         return match ($this) {
@@ -73,6 +97,13 @@ enum ActivityAction: string
             self::LinkAccessed => 'Opened a share link',
             self::VisibilityChanged => 'Changed privacy',
             self::OwnershipTransferred => 'Transferred ownership',
+            self::BackupRequested => 'Requested a backup',
+            self::BackupCompleted => 'Backup completed',
+            self::BackupFailed => 'Backup failed',
+            self::BackupDeleted => 'Deleted a backup',
+            self::BackupScheduleChanged => 'Changed the backup schedule',
+            self::CloudBackupConnected => 'Connected a Google account',
+            self::CloudBackupDisconnected => 'Disconnected the Google account',
         };
     }
 
@@ -98,6 +129,13 @@ enum ActivityAction: string
             self::LinkAccessed => 'fa-solid fa-link',
             self::VisibilityChanged => 'fa-solid fa-lock',
             self::OwnershipTransferred => 'fa-solid fa-user-pen',
+            self::BackupRequested => 'fa-solid fa-database',
+            self::BackupCompleted => 'fa-solid fa-shield-halved',
+            self::BackupFailed => 'fa-solid fa-triangle-exclamation',
+            self::BackupDeleted => 'fa-solid fa-fire',
+            self::BackupScheduleChanged => 'fa-solid fa-calendar-days',
+            self::CloudBackupConnected => 'fa-brands fa-google-drive',
+            self::CloudBackupDisconnected => 'fa-solid fa-plug-circle-xmark',
         };
     }
 

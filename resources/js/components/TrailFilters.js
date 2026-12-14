@@ -93,48 +93,51 @@ export default defineComponent({
         wider
         @close="$emit('close')"
         @confirm="apply">
-        <div class="space-y-4 text-left">
-            <div class="grid gap-4 sm:grid-cols-2">
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Action</span>
-                    <select v-model="draft.action" class="field">
-                        <option value="">All actions</option>
-                        <option v-for="option in actions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                    </select>
-                </label>
-                <!-- Offices come from the rows themselves, so this can never
-                     offer a choice that matches nothing — and a division
-                     renamed since cannot hide the rows recorded under its old
-                     name. -->
-                <label v-if="offices.length" class="block">
-                    <span class="text-sm font-semibold text-slate-700">Office at the time</span>
-                    <select v-model="draft.office" class="field">
-                        <option value="">Any office</option>
-                        <option v-for="office in offices" :key="office" :value="office">{{ office }}</option>
-                    </select>
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">From</span>
-                    <input v-model="draft.from" type="date" class="field" />
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Until</span>
-                    <input v-model="draft.to" type="date" class="field" />
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Entries per page</span>
-                    <select v-model.number="draft.entries" class="field">
-                        <option v-for="size in sizes" :key="size" :value="size">{{ size }} entries</option>
-                    </select>
-                </label>
-            </div>
+        <template #default>
+            <div class="space-y-4 text-left">
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Action</span>
+                        <select v-model="draft.action" class="field">
+                            <option value="">All actions</option>
+                            <option v-for="option in actions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                        </select>
+                    </label>
+                    <!-- Offices come from the rows themselves, so this can never
+                         offer a choice that matches nothing — and a division
+                         renamed since cannot hide the rows recorded under its old
+                         name. -->
+                    <label v-if="offices.length" class="block">
+                        <span class="text-sm font-semibold text-slate-700">Office at the time</span>
+                        <select v-model="draft.office" class="field">
+                            <option value="">Any office</option>
+                            <option v-for="office in offices" :key="office" :value="office">{{ office }}</option>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">From</span>
+                        <input v-model="draft.from" type="date" class="field" />
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Until</span>
+                        <input v-model="draft.to" type="date" class="field" />
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Entries per page</span>
+                        <select v-model.number="draft.entries" class="field">
+                            <option v-for="size in sizes" :key="size" :value="size">{{ size }} entries</option>
+                        </select>
+                    </label>
+                </div>
 
-            <div class="flex justify-end border-t border-slate-200 pt-4">
-                <button type="button" class="text-sm font-bold text-slate-600 transition hover:text-[#07559e]" @click="reset">
-                    <i class="fa-solid fa-rotate-left mr-1.5" aria-hidden="true"></i>Clear all filters
-                </button>
             </div>
-        </div>
+        </template>
+
+        <template #actions>
+            <button type="button" class="text-sm font-bold text-slate-600 transition hover:text-[#07559e]" @click="reset">
+                <i class="fa-solid fa-rotate-left mr-1.5" aria-hidden="true"></i>Clear all filters
+            </button>
+        </template>
     </ConfirmActionModal>
 `,
 });

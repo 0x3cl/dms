@@ -133,7 +133,16 @@ class FilePreview
         '172.2?.*', '172.30.*', '172.31.*',
     ];
 
-    public function __construct(private readonly AccessResolver $access) {}
+    /*
+     * The editor, for the one field on this descriptor that is not about which
+     * viewer draws a file. No cycle: `DocumentEditor` depends on the storage,
+     * the path factory, `FileManager` and the Word converter, none of which
+     * depends on this class.
+     */
+    public function __construct(
+        private readonly AccessResolver $access,
+        private readonly DocumentEditor $editor,
+    ) {}
 
     /**
      * The descriptor a preview page needs.
@@ -302,6 +311,31 @@ class FilePreview
             'renders_locally' => $this->rendersLocally($bytes),
             'download_url' => $mayDownload ? $stream.($query === '' ? '' : '?'.ltrim($query, '&')) : null,
             'can_download' => $mayDownload,
+            /*
+             * Where the document editor is, when this reader may open it on
+             * these bytes — and null otherwise.
+             *
+             * Answered here for the reason the viewer URL is: this descriptor
+             * is the one thing a page is told about a file, and a page working
+             * out for itself whether a format is editable is a page deciding
+             * whether somebody is offered a door they will lose work behind.
+             * Both entry points — the preview pane on a document's page and the
+             * file manager's modal — read this one field, so neither can offer
+             * an edit the other refuses.
+             *
+             * **Only ever the current version.** A replacement is written on
+             * top of whatever is current, so editing a superseded version and
+             * saving would silently discard what replaced it; bringing an old
+             * version back is `revertTo()`, from the version history, where the
+             * act is named for what it is. A link, too, is never editable: a
+             * token is a credential for reading bytes, and nothing about
+             * holding one says who is writing.
+             */
+            'editor_url' => $link === null
+                && $bytes->versionNumber() === $file->versionNumber()
+                && $this->editor->mayEdit($viewer, $file)
+                    ? route('files.editor', ['file' => $file->public_id])
+                    : null,
         ];
     }
 

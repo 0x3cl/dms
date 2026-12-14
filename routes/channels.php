@@ -41,5 +41,19 @@ Broadcast::channel('documents.{document}', function (User $user, string $documen
 /** The file-and-folder report, behind the permission its route carries. */
 Broadcast::channel('activity-trails', fn (User $user): bool => $user->can('activity-trails.read'));
 
+/**
+ * Backups in flight.
+ *
+ * One channel for the module rather than one per run: the page shows every
+ * active run at once, and a scheduled backup has no requester to address it to.
+ *
+ * Behind the permission its own page carries, which is the whole gate — and
+ * worth noting that this is the one channel in the application whose payload
+ * carries the subject rather than a signal, so what it may say is decided in
+ * BackupRun::toBroadcastArray() rather than by a later refetch. That is why the
+ * raw dump error is deliberately absent from it.
+ */
+Broadcast::channel('backups', fn (User $user): bool => $user->can('backups.read'));
+
 /** Your own notifications, and nobody else's. */
 Broadcast::channel('users.{id}', fn (User $user, string $id): bool => (int) $user->id === (int) $id);

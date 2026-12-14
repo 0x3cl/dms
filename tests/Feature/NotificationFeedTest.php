@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AccessRequestStatus;
 use App\Enums\NotificationKind;
 use App\Http\Controllers\NotificationController;
 use App\Models\AccessRequest;
 use App\Models\Document;
 use App\Models\DocumentType;
 use App\Models\User;
+use App\Notifications\DocumentAccessDecided;
 use App\Notifications\DocumentAccessRequested;
 use App\Notifications\PrivateDocumentShared;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -221,20 +223,20 @@ class NotificationFeedTest extends TestCase
 
         // Declined: their own list, where the answer and its note are.
         $request->update([
-            'status' => \App\Enums\AccessRequestStatus::Denied,
+            'status' => AccessRequestStatus::Denied,
             'decided_by' => $uploader->id,
             'decided_by_name' => $uploader->name,
             'decided_at' => now(),
         ]);
-        $asker->notify(new \App\Notifications\DocumentAccessDecided($request->fresh()));
+        $asker->notify(new DocumentAccessDecided($request->fresh()));
         $this->assertStringContainsString(
             'requests=outgoing',
             $asker->notifications()->where('data->kind', NotificationKind::AccessDeclined->value)->sole()->data['url'],
         );
 
         // Granted: the document, because now they can open it.
-        $request->update(['status' => \App\Enums\AccessRequestStatus::Granted]);
-        $asker->notify(new \App\Notifications\DocumentAccessDecided($request->fresh()));
+        $request->update(['status' => AccessRequestStatus::Granted]);
+        $asker->notify(new DocumentAccessDecided($request->fresh()));
         $this->assertStringContainsString(
             "/documents/view/{$document->code}",
             $asker->notifications()->where('data->kind', NotificationKind::AccessGranted->value)->sole()->data['url'],
@@ -278,12 +280,12 @@ class NotificationFeedTest extends TestCase
 
         $request = AccessRequest::open($document, $asker, null);
         $request->update([
-            'status' => \App\Enums\AccessRequestStatus::Denied,
+            'status' => AccessRequestStatus::Denied,
             'decided_by' => $uploader->id,
             'decided_by_name' => $uploader->name,
             'decided_at' => now(),
         ]);
-        $asker->notify(new \App\Notifications\DocumentAccessDecided($request->fresh()));
+        $asker->notify(new DocumentAccessDecided($request->fresh()));
 
         // Wound back to what such a row used to carry.
         $row = $asker->notifications()->sole();

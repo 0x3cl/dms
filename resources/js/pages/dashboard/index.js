@@ -100,12 +100,18 @@ export default defineComponent({
                                  own, which reads as a second row. The whole
                                  string is a tooltip and the document's own
                                  page. -->
-                            <Link :href="'/documents/view/' + document.code" class="flex items-center justify-between gap-3 transition hover:text-[#07559e]">
+                            <Link :href="'/documents/view/' + document.code" class="group/level flex items-center justify-between gap-3 transition hover:text-[#07559e]">
                                 <span class="min-w-0">
                                     <span class="block max-w-[300px] truncate font-semibold text-slate-800" :title="document.title">{{ document.title }}</span>
                                     <span class="block max-w-[300px] truncate text-xs text-slate-500">{{ document.code }} · {{ formatTimestamp(document.created_at) }}</span>
                                 </span>
-                                <VisibilityBadge class="shrink-0" :visibility="document.visibility" />
+                                <!-- The mark alone, as on the register: the
+                                     level repeats down a short list where the
+                                     colour is what is being read, and the
+                                     word costs the width the title needs. The
+                                     row is the hover, so pointing anywhere
+                                     along it slides the word out. -->
+                                <VisibilityBadge :visibility="document.visibility" icon-only reveal-on-hover />
                             </Link>
                         </li>
                         <li v-if="recentUploads.length === 0" class="py-10 text-center text-sm text-slate-500">You have not uploaded anything yet.</li>
@@ -122,12 +128,18 @@ export default defineComponent({
                     </div>
                     <ul class="mt-6 divide-y divide-slate-100">
                         <li v-for="document in recentReceived" :key="document.id" class="py-3">
-                            <Link :href="'/documents/view/' + document.code" class="flex items-center justify-between gap-3 transition hover:text-[#07559e]">
+                            <Link :href="'/documents/view/' + document.code" class="group/level flex items-center justify-between gap-3 transition hover:text-[#07559e]">
                                 <span class="min-w-0">
                                     <span class="block max-w-[300px] truncate font-semibold text-slate-800" :title="document.title">{{ document.title }}</span>
                                     <span class="block max-w-[300px] truncate text-xs text-slate-500">{{ document.code }} · from {{ document.user?.name ?? document.uploader_name ?? 'Unknown' }}</span>
                                 </span>
-                                <VisibilityBadge class="shrink-0" :visibility="document.visibility" />
+                                <!-- The mark alone, as on the register: the
+                                     level repeats down a short list where the
+                                     colour is what is being read, and the
+                                     word costs the width the title needs. The
+                                     row is the hover, so pointing anywhere
+                                     along it slides the word out. -->
+                                <VisibilityBadge :visibility="document.visibility" icon-only reveal-on-hover />
                             </Link>
                         </li>
                         <li v-if="recentReceived.length === 0" class="py-10 text-center text-sm text-slate-500">Nothing has come your way yet.</li>

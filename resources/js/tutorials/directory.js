@@ -54,7 +54,7 @@ const users = {
                 {
                     popover: {
                         title: 'But say what happens to their files',
-                        description: 'Hand them to a named colleague, or leave them where they are. Leaving them is a real choice with a real cost: nobody can sign in as that account, so its files are reachable only through Browse Storage, under the closed account’s name. The dialog asks because a blank picker is not a decision.',
+                        description: 'Hand them to a named colleague, or leave them where they are. Leaving them is a real choice with a real cost: nobody can sign in as that account, so its files are reachable only through Browse Buckets, under the closed account’s name. The dialog asks because a blank picker is not a decision.',
                     },
                 },
             ],

@@ -27,6 +27,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Creating, renaming, moving, copying and deleting.
@@ -784,7 +785,7 @@ class FileActionController extends Controller
      * A file response, so it must be reached by a real form post or
      * window.location — an Inertia XHR visit cannot follow one.
      */
-    public function zip(Request $request): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    public function zip(Request $request): BinaryFileResponse
     {
         $validated = $request->validate([
             'items' => ['required', 'array', 'max:200'],

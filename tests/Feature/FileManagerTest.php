@@ -7,6 +7,8 @@ use App\Enums\FileVisibility;
 use App\Enums\GranteeType;
 use App\Enums\ShareAbility;
 use App\Models\ActivityLog;
+use App\Models\Document;
+use App\Models\DocumentType;
 use App\Models\File;
 use App\Models\Folder;
 use App\Models\User;
@@ -16,6 +18,7 @@ use App\Services\Files\SharingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -122,7 +125,7 @@ class FileManagerTest extends TestCase
         // A role of its own. Revoking from `Staff` would strip the permission
         // from every account the factory builds, including the one below —
         // roles are shared state, so a test must not edit the seeded ones.
-        $role = \Spatie\Permission\Models\Role::findOrCreate('No Storage', 'web');
+        $role = Role::findOrCreate('No Storage', 'web');
         $stripped = User::factory()->create();
         $stripped->syncRoles([$role]);
 
@@ -391,8 +394,15 @@ class FileManagerTest extends TestCase
 
         $this->assertContains($sharer->name, $owners);
         $this->assertContains($silent->name, $owners);
-        // Never themselves: Browse Storage is for other people's.
-        $this->assertNotContains($admin->name, $owners);
+        /*
+         * Themselves included, and first. Every path on Browse Storage climbs
+         * to the root, so a root listing everyone except the person reading it
+         * had one folder nothing could climb back to. The filter marks it
+         * "(You)" and the card says "Your bucket", so nobody reads their own
+         * filing as somebody else's. See BrowseEverywhereTest.
+         */
+        $this->assertContains($admin->name, $owners);
+        $this->assertSame($admin->name, $owners[0]);
     }
 
     /**
@@ -637,12 +647,12 @@ class FileManagerTest extends TestCase
 
         $this->actingAs($uploader)->post('/documents', [
             'title' => 'Memo',
-            'document_type_id' => \App\Models\DocumentType::query()->where('code', 'MEMO')->value('id'),
+            'document_type_id' => DocumentType::query()->where('code', 'MEMO')->value('id'),
             'visibility' => 'public',
             'file' => UploadedFile::fake()->create('memo.pdf', 16, 'application/pdf'),
         ])->assertSessionHasNoErrors();
 
-        $document = \App\Models\Document::query()->latest('id')->firstOrFail();
+        $document = Document::query()->latest('id')->firstOrFail();
         $file = File::query()->findOrFail($document->file_id);
 
         $this->actingAs($uploader)->post('/files/visibility', [

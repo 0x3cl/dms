@@ -4,6 +4,7 @@ namespace Tests\Feature\Acceptance;
 
 use App\Enums\FileAbility;
 use App\Models\Document;
+use App\Models\DocumentType;
 use App\Models\ShareLink;
 use App\Models\User;
 use App\Services\Access\AccessResolver;
@@ -73,7 +74,7 @@ class DocumentVisibilityAcceptanceTest extends TestCase
 
         $this->actingAs($uploader)->post('/documents', [
             'title' => ucfirst($level).' Case File',
-            'document_type_id' => \App\Models\DocumentType::query()->where('code', 'MEMO')->value('id'),
+            'document_type_id' => DocumentType::query()->where('code', 'MEMO')->value('id'),
             'visibility' => $level,
             'file' => UploadedFile::fake()->create('case.pdf', 16, 'application/pdf'),
             'recipients' => [$tagged->id],

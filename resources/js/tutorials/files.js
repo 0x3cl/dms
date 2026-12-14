@@ -168,7 +168,7 @@ const trash = {
 
 const browse = {
     key: 'files-browse',
-    label: 'Read across all storage',
+    label: 'Read across all buckets',
     hint: 'For administrators — what it does and does not show',
     module: 'Storage',
     icon: 'fa-solid fa-magnifying-glass',
@@ -180,7 +180,7 @@ const browse = {
             steps: [
                 {
                     popover: {
-                        title: 'Every storage you may open',
+                        title: 'Every bucket you may open',
                         description: 'The administrator’s read across the file manager, your own account among the folders. It is one screen rather than a second file manager: you are looking at what an account holds, by the same rule that decides every other read. My Files is still where you create, move and delete — this screen reads.',
                     },
                 },
@@ -188,7 +188,7 @@ const browse = {
                     element: '[data-tour="browse-owner"]',
                     popover: {
                         title: 'Choose the account',
-                        description: 'The screen opens on the accounts, each one a folder: open it to walk that person’s storage, and use the Accounts crumb to come back out. Yours is first and badged, because a search that quietly skipped one account would prove nothing when it found nothing. Closed accounts are folders here too, and labelled as closed — their owner cannot sign in any more, so this screen is the only way to reach what they still hold.',
+                        description: 'The screen opens on the accounts, each one a bucket: open it to walk that person’s files, and use the Accounts crumb to come back out. Yours is first and badged, because a search that quietly skipped one account would prove nothing when it found nothing. Closed accounts are folders here too, and labelled as closed — their owner cannot sign in any more, so this screen is the only way to reach what they still hold.',
                     },
                     fallback: {
                         title: 'Choose the account',

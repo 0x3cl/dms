@@ -40,7 +40,7 @@ const MODULES = [
     { key: 'track', group: 'Documents', label: 'Track Document', href: '/documents/track', icon: 'fa-solid fa-magnifying-glass-location', permission: null },
     { key: 'documents', group: 'Documents', label: 'Documents', href: '/documents', icon: 'fa-solid fa-folder', permission: 'documents.read' },
     { key: 'files', group: 'Storage', label: 'My Files', href: '/files', icon: 'fa-solid fa-folder-tree', permission: 'files.read' },
-    { key: 'files-browse', group: 'Storage', label: 'Browse Storage', href: '/files/browse', icon: 'fa-solid fa-magnifying-glass', permission: 'files.manage' },
+    { key: 'files-browse', group: 'Storage', label: 'Browse Buckets', href: '/files/browse', icon: 'fa-solid fa-magnifying-glass', permission: 'files.manage' },
     { key: 'files-trash', group: 'Storage', label: 'Trash', href: '/files/trash', icon: 'fa-solid fa-trash-can', permission: 'files.delete' },
     { key: 'download-logs', group: 'Reports', label: 'Download Logs', href: '/admin/download-logs', icon: 'fa-solid fa-clock-rotate-left', permission: 'download-logs.read' },
     { key: 'activity-trails', group: 'Reports', label: 'Activity Trail', href: '/activity-trails', icon: 'fa-solid fa-list-check', permission: 'activity-trails.read' },
@@ -49,6 +49,8 @@ const MODULES = [
     { key: 'sections', group: 'Directory', label: 'Sections', href: '/sections', icon: 'fa-solid fa-diagram-project', permission: 'sections.read' },
     { key: 'document-types', group: 'Settings', label: 'Document Types', href: '/document-types', icon: 'fa-solid fa-tags', permission: 'document-types.read' },
     { key: 'upload-settings', group: 'Settings', label: 'Upload Rules', href: '/upload-settings', icon: 'fa-solid fa-sliders', permission: 'upload-settings.read' },
+    { key: 'backups', group: 'Settings', label: 'Backups', href: '/backups', icon: 'fa-solid fa-database', permission: 'backups.read' },
+    { key: 'cloud-backup', group: 'Settings', label: 'Cloud Backup', href: '/cloud-backup', icon: 'fa-brands fa-google-drive', permission: 'cloud-backup.read' },
     { key: 'roles', group: 'Settings', label: 'Roles and Permissions', href: '/roles', icon: 'fa-solid fa-user-shield', permission: 'roles.read' },
     { key: 'account', group: 'Account', label: 'My Account', href: '/profile', icon: 'fa-solid fa-circle-user', permission: null },
 ];

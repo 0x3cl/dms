@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Enums\DocumentVisibility;
 use App\Enums\FileAbility;
 use App\Enums\FileVisibility;
 use App\Enums\GranteeType;
 use App\Enums\ShareAbility;
 use App\Models\Division;
+use App\Models\Document;
+use App\Models\DocumentType;
 use App\Models\File;
 use App\Models\Folder;
 use App\Models\ItemShare;
@@ -18,9 +21,12 @@ use App\Services\Files\FileManager;
 use App\Services\Files\FileStorage;
 use App\Services\Files\FolderService;
 use App\Services\Files\SharingService;
+use App\Support\Roles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -136,7 +142,7 @@ class FileSharingTest extends TestCase
     {
         $owner = User::factory()->create();
         $staff = User::factory()->create();
-        $roleId = \Spatie\Permission\Models\Role::findByName(\App\Support\Roles::STAFF)->id;
+        $roleId = Role::findByName(Roles::STAFF)->id;
 
         $file = $this->fileIn($this->folders->rootFor($owner), $owner);
         $this->sharing->share($file, GranteeType::Role, $roleId, ShareAbility::View, $owner);
@@ -209,7 +215,7 @@ class FileSharingTest extends TestCase
         $division = Division::factory()->create();
         $owner = User::factory()->create();
         $member = User::factory()->create(['division_id' => $division->id]);
-        $roleId = \Spatie\Permission\Models\Role::findByName(\App\Support\Roles::STAFF)->id;
+        $roleId = Role::findByName(Roles::STAFF)->id;
 
         $file = $this->fileIn($this->folders->rootFor($owner), $owner);
         $this->sharing->share($file, GranteeType::Division, $division->id, ShareAbility::View, $owner);
@@ -522,11 +528,11 @@ class FileSharingTest extends TestCase
     {
         $owner = User::factory()->create();
         $file = $this->fileIn($this->folders->rootFor($owner), $owner);
-        \App\Models\Document::factory()->create([
+        Document::factory()->create([
             'user_id' => $owner->id,
             'file_id' => $file->id,
             'file_name' => $file->original_name,
-            'visibility' => \App\Enums\DocumentVisibility::Confidential,
+            'visibility' => DocumentVisibility::Confidential,
         ]);
 
         $this->assertSame(
@@ -597,10 +603,10 @@ class FileSharingTest extends TestCase
         $file = $this->fileIn($this->folders->rootFor($owner), $owner);
         $link = $this->sharing->createLink($file, ShareAbility::Download, $owner);
 
-        $document = \App\Models\Document::create([
+        $document = Document::create([
             'code' => 'MEMO-20260101-0001',
             'title' => 'Confidential memo',
-            'document_type_id' => \App\Models\DocumentType::query()->where('code', 'MEMO')->value('id'),
+            'document_type_id' => DocumentType::query()->where('code', 'MEMO')->value('id'),
             'type' => 'Memo',
             'file_id' => $file->id,
             'user_id' => $owner->id,
@@ -629,7 +635,7 @@ class FileSharingTest extends TestCase
 
         // Exercise the permission itself, not the superadmin Gate bypass.
         $plain = User::factory()->create();
-        $plain->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('files.manage', 'web'));
+        $plain->givePermissionTo(Permission::findOrCreate('files.manage', 'web'));
         $plain = $plain->fresh();
 
         $this->assertTrue($this->can($plain, $file, FileAbility::View));

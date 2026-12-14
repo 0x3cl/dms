@@ -90,74 +90,79 @@ export default defineComponent({
         wider
         @close="$emit('close')"
         @confirm="apply">
-        <div class="space-y-5 text-left">
-            <!--
-                Two columns, not four.
+        <template #default>
+            <div class="space-y-5 text-left">
+                <!--
+                    Two columns, not four.
 
-                Four across a 1024px card left every control about 210px wide:
-                "Everything I can see" and a staff member's full name both
-                truncated inside their own select, so the filter could not be
-                read without opening it. Eight controls over four rows of two
-                is a taller dialog and a legible one, and the body is the only
-                part of the card that scrolls.
-            -->
-            <div class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Sharing</span>
-                    <select v-model="draft.access" class="field">
-                        <option v-for="option in accessOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                    </select>
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Show</span>
-                    <select v-model="draft.kind" class="field">
-                        <option v-for="option in kindOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                    </select>
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">File type</span>
-                    <select v-model="draft.type" class="field">
-                        <option value="">Any type</option>
-                        <option v-for="category in categories" :key="category.value" :value="category.value">{{ category.label }}</option>
-                    </select>
-                    <!-- A folder has no type, so choosing one is a statement
-                         that you are looking for files. -->
-                    <span v-if="draft.type" class="mt-1 block text-xs text-slate-500">Folders are hidden while a file type is chosen.</span>
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Owner</span>
-                    <select v-model="draft.owned_by" class="field">
-                        <option value="">Anyone</option>
-                        <option v-for="owner in owners" :key="owner.public_id" :value="owner.public_id">{{ owner.name }}</option>
-                    </select>
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Uploaded from</span>
-                    <input v-model="draft.from" type="date" class="field" />
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Uploaded until</span>
-                    <input v-model="draft.to" type="date" class="field" />
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Sort by</span>
-                    <select v-model="draft.sort" class="field">
-                        <option v-for="option in sorts" :key="option.value" :value="option.value">{{ option.label }}</option>
-                    </select>
-                </label>
-                <label class="block">
-                    <span class="text-sm font-semibold text-slate-700">Order</span>
-                    <select v-model="draft.direction" class="field">
-                        <option value="asc">Ascending</option>
-                        <option value="desc">Descending</option>
-                    </select>
-                </label>
+                    Four across a 1024px card left every control about 210px wide:
+                    "Everything I can see" and a staff member's full name both
+                    truncated inside their own select, so the filter could not be
+                    read without opening it. Eight controls over four rows of two
+                    is a taller dialog and a legible one, and the body is the only
+                    part of the card that scrolls.
+                -->
+                <div class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Sharing</span>
+                        <select v-model="draft.access" class="field">
+                            <option v-for="option in accessOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Show</span>
+                        <select v-model="draft.kind" class="field">
+                            <option v-for="option in kindOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">File type</span>
+                        <select v-model="draft.type" class="field">
+                            <option value="">Any type</option>
+                            <option v-for="category in categories" :key="category.value" :value="category.value">{{ category.label }}</option>
+                        </select>
+                        <!-- A folder has no type, so choosing one is a statement
+                             that you are looking for files. -->
+                        <span v-if="draft.type" class="mt-1 block text-xs text-slate-500">Folders are hidden while a file type is chosen.</span>
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Owner</span>
+                        <select v-model="draft.owned_by" class="field">
+                            <option value="">Anyone</option>
+                            <option v-for="owner in owners" :key="owner.public_id" :value="owner.public_id">{{ owner.name }}</option>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Uploaded from</span>
+                        <input v-model="draft.from" type="date" class="field" />
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Uploaded until</span>
+                        <input v-model="draft.to" type="date" class="field" />
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Sort by</span>
+                        <select v-model="draft.sort" class="field">
+                            <option v-for="option in sorts" :key="option.value" :value="option.value">{{ option.label }}</option>
+                        </select>
+                    </label>
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Order</span>
+                        <select v-model="draft.direction" class="field">
+                            <option value="asc">Ascending</option>
+                            <option value="desc">Descending</option>
+                        </select>
+                    </label>
+                </div>
+
             </div>
+        </template>
 
+        <template #actions>
             <button type="button" class="text-sm font-bold text-[#07559e] hover:text-[#043d78]" @click="reset">
                 <i class="fa-solid fa-rotate-left mr-1.5" aria-hidden="true"></i>Clear all filters
             </button>
-        </div>
+        </template>
     </ConfirmActionModal>
 `,
 });

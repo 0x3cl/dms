@@ -1,5 +1,7 @@
-import { Link } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import { computed, defineComponent } from 'vue';
+
+import ActionMenu from './ActionMenu';
 
 /**
  * A row's actions, as icons.
@@ -26,6 +28,20 @@ import { computed, defineComponent } from 'vue';
  * Actions are **data, not slots**, for the same reason `ActionMenu`'s are:
  * every caller then gets the same target size, spacing and tone, and a table
  * cannot quietly invent a fourth button style.
+ *
+ * **Past three, the row folds into the three-dot menu**, and that is the same
+ * trade read from the other end. Icons buy a narrow column by spending the
+ * label, which is affordable for two or three conventional marks and is not
+ * for six: a row of six unlabelled glyphs is a puzzle on every row of the
+ * table, the tooltip that explains it does not exist on a touch device, and
+ * the column it was meant to keep narrow is wide again. The menu gives every
+ * one of them its icon *and* its words, in one place, at a size a thumb can
+ * hit — so nothing is hidden, it is named. Three is the line because that is
+ * where a glance stops being a glance.
+ *
+ * The menu is `ActionMenu`, not a second dropdown: it already teleports its
+ * panel out of the table's horizontal scroll, which is the detail a row-level
+ * reimplementation gets wrong first.
  */
 
 const tones = {
@@ -36,7 +52,7 @@ const tones = {
 
 export default defineComponent({
     name: 'RowActions',
-    components: { Link },
+    components: { ActionMenu, Link },
     emits: ['select'],
     props: {
         /**
@@ -49,8 +65,10 @@ export default defineComponent({
         actions: { type: Array, default: () => [] },
         /** Names the group for assistive technology, e.g. "Actions for Memo 12". */
         label: { type: String, default: 'Actions' },
+        /** How many icons a row may carry before they fold into the menu. */
+        inlineLimit: { type: Number, default: 3 },
     },
-    setup(props) {
+    setup(props, { emit }) {
         const resolved = computed(() => props.actions
             .filter(Boolean)
             .map((action) => ({
@@ -58,11 +76,36 @@ export default defineComponent({
                 toneClass: tones[action.tone] ?? tones.default,
             })));
 
-        return { resolved };
+        const collapsed = computed(() => resolved.value.length > props.inlineLimit);
+
+        /*
+         * A menu item is a button wherever it came from, so an action that
+         * renders as a `<Link>` inline has to be navigated here. `router.visit`
+         * and not `window.location`, or the menu would take the application
+         * out of Inertia and reload the whole page — these are ordinary
+         * in-app destinations, never a file response.
+         */
+        const choose = (action) => {
+            if (action.href) {
+                router.visit(action.href);
+
+                return;
+            }
+
+            emit('select', action);
+        };
+
+        return { choose, collapsed, resolved };
     },
     template: `
     <div class="flex items-center justify-end gap-0.5" :aria-label="label" role="group">
-        <template v-for="action in resolved" :key="action.key">
+        <ActionMenu
+            v-if="collapsed"
+            :items="resolved"
+            :label="label"
+            @select="choose" />
+
+        <template v-for="action in resolved" v-else :key="action.key">
             <Link
                 v-if="action.href"
                 :href="action.href"

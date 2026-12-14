@@ -19,6 +19,7 @@ import { formatTimestamp } from '../../utils/format-date';
 import { registerHref } from '../../registerReturn';
 import PersonName from '../../components/PersonName';
 import RecipientPicker from '../../components/RecipientPicker';
+import { rememberEditorOrigin } from '../../editorReturn';
 
 /**
  * A document and its travel history — what a scanned QR Tracker label opens.
@@ -494,6 +495,19 @@ export default defineComponent({
 
             return params.toString() ? `${base}?${params}` : base;
         });
+
+        /*
+         * Where the document editor is, when there is one for this reader.
+         *
+         * Taken straight off the descriptor, and **null for a link holder**
+         * because the server never mints it for one: a token is a credential
+         * for reading bytes, and nothing about holding one says who is
+         * writing. Null too when an older version is on screen — a
+         * replacement is written on top of what is current, so editing a
+         * superseded version and saving would silently discard what replaced
+         * it.
+         */
+        const editorUrl = computed(() => previewFile.value?.editor_url ?? null);
 
         /*
          * Comments, narrowed to the version on screen.
@@ -1107,6 +1121,8 @@ export default defineComponent({
             openComments,
             deletingComment,
             downloadUrl,
+            editorUrl,
+            rememberEditorOrigin,
             otherComments,
             postComment,
             removeComment,
@@ -1270,11 +1286,25 @@ export default defineComponent({
                         <span class="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-xs font-bold">{{ logs.total }}</span>
                     </button>
                     <a v-if="can.download" :href="downloadUrl" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-download" aria-hidden="true"></i>Download</a>
+                    <!-- Edit the document's *contents*, where the server says
+                         this reader may. The URL comes off the preview
+                         descriptor rather than being worked out here: whether
+                         a format can be edited without losing what the editor
+                         cannot hold is DocumentEditor's answer, asked once,
+                         and this page and the file manager's modal read the
+                         same field so neither can offer what the other
+                         refuses.
+
+                         Labelled "Edit contents" beside "Edit details" because
+                         the two Edits are different things — one changes the
+                         title, the type and who is tagged, the other changes
+                         the document itself and writes a new version. -->
+                    <a v-if="editorUrl" :href="editorUrl" @click="rememberEditorOrigin(editorUrl)" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-file-pen" aria-hidden="true"></i>Edit contents</a>
                     <button v-if="isAuthenticated && !viaLink" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-log" @click="logging = true"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Log action</button>
                     <button v-if="!viaLink" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-qr" @click="showingQr = true"><i class="fa-solid fa-qrcode" aria-hidden="true"></i>QR Tracker</button>
                     <button v-if="can.link" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-share" @click="openSharing"><i class="fa-solid fa-link" aria-hidden="true"></i>{{ link ? 'Manage link' : 'Share by link' }}</button>
                     <template v-if="can.manage">
-                        <Link :href="'/documents/' + document.id + '/edit'" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-pen" aria-hidden="true"></i>Edit</Link>
+                        <Link :href="'/documents/' + document.id + '/edit'" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-pen" aria-hidden="true"></i>Edit details</Link>
                     </template>
                 </div>
 
@@ -1412,6 +1442,25 @@ export default defineComponent({
                             <i class="fa-solid fa-comment" aria-hidden="true"></i>Comments
                             <span v-if="versionComments.length" class="rounded-full bg-slate-100 px-1.5 text-[11px] font-bold text-slate-600">{{ versionComments.length }}</span>
                         </button>
+                        <!-- Edit, on the panel that names the bytes it edits.
+
+                             The action row above has the same door, and this
+                             is the one people reach for: it sits beside
+                             Versions and Download, under the heading that
+                             says which version is on screen, so "edit this"
+                             is unambiguous about *this*.
+
+                             It is the **current** version or nothing, which
+                             the server has already decided: the URL is null
+                             for a superseded one, because a save is
+                             written on top of whatever is current and would
+                             silently discard what replaced it. So the button
+                             disappears when somebody steps back through the
+                             history, which is the honest signal: the way to
+                             edit an old version is to restore it first. -->
+                        <a v-if="editorUrl" :href="editorUrl" @click="rememberEditorOrigin(editorUrl)" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
+                            <i class="fa-solid fa-file-pen" aria-hidden="true"></i>Edit
+                        </a>
                         <a v-if="can.download" :href="downloadUrl" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
                             <i class="fa-solid fa-download" aria-hidden="true"></i>Download
                         </a>
