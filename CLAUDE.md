@@ -658,6 +658,57 @@ Two traps live in that shape. Laravel's `max:` runs before anything has looked a
 
 A missing policy row still degrades to the document formats with archives off: too strict, never "anything goes".
 
+### The dashboard measures one person, and a colour is a fact about a thing
+
+It was four counts and three short lists. The counts answered "how much have you
+filed" and nothing else — not whether any of it was read, not what the storage
+figure is made of, not what is waiting on an answer — and two of the four were
+the *same* question asked twice, since "shared with named staff" and "readable
+office-wide" are two of the three classification levels. The third,
+**confidential, was counted nowhere on the screen**, which is the level a person
+most needs to be sure about.
+
+So the page is eight cards now, and every one of them is about the signed-in
+person. The institute's own totals are the single exception and are gated on
+`documents-all.read` **in the controller**, which sends `null` to everybody else —
+a figure a template decides to hide is a disclosure the server still made.
+
+Three decisions run through the drawings.
+
+**An empty row is sometimes the information and sometimes noise, and which it is
+depends on what the card claims.** The classification bars state every level from
+`DocumentVisibility::cases()`, nought included, because the reader is being told
+what the levels *are* and a breakdown that drops its empty rows reads as a complete
+picture of a narrower set. The storage kinds drop theirs, because that card is
+about what somebody has and eight lines of nought is not. The activity chart keeps
+its empty **days** for the first reason: a fortnight drawn without them is one
+continuous run of work, and the gap is exactly what a reader is looking for.
+
+**A hue follows the entity, never its rank.** `DashboardController::CHART_SLOTS`
+fixes a slot per `FileCategory` on the server and the ring draws in slot order. The
+obvious implementation colours the wedges in the order they are listed, which is
+size order — so one large video uploaded on Tuesday repaints every wedge, and
+somebody who had learnt that blue is their documents is reading a different chart
+from one week to the next. Slot order is also what keeps the ring's adjacent pairs
+the pairs the palette was validated on.
+
+**Six hues is a measured ceiling rather than a preference.** `--chart-1` … `-6`
+and their dark counterparts were each run through the six checks — lightness band,
+chroma floor, contrast against their own surface, and pair separation under
+protanopia, deuteranopia and tritanopia. Six passes on a form where each mark
+touches two others; eight does not, and a generated seventh hue is indistinguishable
+from one already there. So the three kinds an office of documents has least of
+share the last slot, and the list beside the ring still names all eight — which is
+the same division of labour the ring rests on: the list carries every figure, so
+the ring only answers the one thing a list is bad at, how much of the whole each
+kind is. A donut is otherwise the wrong form for part-to-whole and is used here
+only because of what sits beside it.
+
+The dark steps are **chosen**, not the light ones lightened. Lightening them failed
+the lightness band and the normal-vision floor outright, which is the argument for
+running a validator rather than reasoning about colour: the failure is invisible to
+whoever picked them and total for the reader it fails.
+
 ### A tracking code is a per-type daily series, issued from two sources at once
 
 `App\Services\TrackingCodeService::issue()` builds `ABBR-YYYYMMDD-NNNN`. The abbreviation is `document_types.code` — one table that is both the list of types offered on the upload form and the map to their prefixes, so the two cannot drift. It is a table rather than the PHP constant it used to be because adding a type, correcting an abbreviation or retiring one is office business, not a deploy; `code` is immutable in practice, since it is stamped into every code that type has already issued and those are printed on paper.
@@ -947,5 +998,6 @@ Finding it works both ways now: a tracked file carries its code as a badge into 
 | `documentation/architecture.md` | Request lifecycle, shared props, data model, routes. |
 | `documentation/migration-notes.md` | The Blade-to-Inertia conversion record. Append, do not rewrite. |
 | `documentation/modules/*.md` | One doc per module — see `documentation/modules/README.md` for the index. |
+| `documentation/presentations/` | Exported decks, as shown. A snapshot, not a living document — see its README for the drift. |
 
 Every section above describes code that exists today. When a decision here is reversed, rewrite the section rather than appending to it: two readings of one rule in this file is the same failure the file keeps warning about. `documentation/migration-notes.md` is the one place that is append-only, because it is a record of what happened rather than a statement of what is true.

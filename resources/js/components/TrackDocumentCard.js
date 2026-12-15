@@ -357,7 +357,7 @@ export default defineComponent({
                  the old stream through the teardown that is already tested and
                  starts a fresh one. QrScanner reports a camera that will not
                  start itself, so there is no second message for that here. -->
-            <div v-else-if="method === 'scan'" class="mt-6">
+            <div v-else-if="method === 'scan'" data-tour="scanner" class="mt-6">
                 <QrScanner :key="scannerKey" mode="camera" @scanned="scanned($event, 'scan')" />
             </div>
 

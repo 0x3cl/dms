@@ -6,6 +6,7 @@ import { TUTORIAL_STARTED_EVENT } from '../composables/useCloseOnTutorial';
 import { beginMascotStepChange, hideMascot, showMascot } from './mascot';
 
 import systemTour from './system';
+import dashboardTour from './dashboard';
 import documentsTour from './documents';
 import trackingTour from './tracking';
 import accessRequestsTour from './access-requests';
@@ -61,6 +62,7 @@ import accountTour from './account';
  */
 export const tutorials = [
     systemTour,
+    dashboardTour,
     documentsTour,
     trackingTour,
     accessRequestsTour,

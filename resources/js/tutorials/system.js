@@ -47,35 +47,19 @@ const shell = {
                         description: 'The box at the top of the sidebar jumps straight to a module by name.',
                     },
                 },
-                {
-                    element: '[data-tour="content"]',
-                    popover: {
-                        title: 'The page itself',
-                        description: 'Your dashboard: three quick ways to start, your own counts, what you have uploaded, what has come your way, and your last few recorded actions.',
-                    },
-                },
-                {
-                    element: '[data-tour="dashboard-actions"]',
-                    popover: {
-                        title: 'Three ways to start',
-                        description: 'Upload a document, scan a label with the camera, or type a tracking code straight into the box. The three things people arrive wanting to do, without going through a module first.',
-                    },
-                    fallback: {
-                        title: 'Three ways to start',
-                        description: 'The cards at the top of the dashboard upload a document, open the camera, or take a tracking code.',
-                    },
-                },
-                {
-                    element: '[data-tour="dashboard-tiles"]',
-                    popover: {
-                        title: 'Your own counts',
-                        description: 'What you have filed and what is in circulation — yours, not the office\u2019s. Every number here is something you can open from the lists underneath.',
-                    },
-                    fallback: {
-                        title: 'Your own counts',
-                        description: 'The strip of numbers under the quick actions counts your own documents.',
-                    },
-                },
+                /*
+                 * The dashboard's own cards are deliberately not stepped
+                 * through here.
+                 *
+                 * They were, and the steps pointed at a page this tour has
+                 * no business measuring: `system` runs on `/dashboard`
+                 * because that is where a new account lands, not because it
+                 * is about the dashboard — so a step highlighting a card
+                 * halfway down it put the cut-out somewhere with nothing in
+                 * it and read as a fault. The page is a tour of its own now,
+                 * named below, which runs with the page settled and has a
+                 * step per card.
+                 */
                 {
                     element: '[data-tour="notifications"]',
                     popover: {
@@ -98,7 +82,7 @@ const shell = {
                     element: '[data-tour="tutorials"]',
                     popover: {
                         title: 'These tutorials',
-                        description: 'The lightbulb. Tours for the page you are on are listed first, and you are only ever offered one for a page you can actually open.',
+                        description: 'The lightbulb. Tours for the page you are on are listed first, and you are only ever offered one for a page you can actually open — "Read your dashboard" is in there, and goes through this page card by card.',
                     },
                 },
                 {

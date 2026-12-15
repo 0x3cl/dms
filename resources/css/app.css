@@ -1198,6 +1198,176 @@ html.dark .text-violet-500 {
  * would misrepresent what the person is looking at. The surface stays white in
  * both themes for the same reason a printed page does.
  */
+
+
+
+/*
+ * Every tour anchor keeps clear of the two sticky bars above it.
+ *
+ * driver.js scrolls its target into view and then cuts a hole at the rect it
+ * measures. The window is the scroller and `scrollIntoView` puts an element
+ * flush with the top of the viewport — which here is underneath the fixed
+ * navbar and AdminShell's sticky sub-header. So the hole was drawn over the
+ * chrome, the element was behind it, and the step read as a popover pointing
+ * at an empty blue band: the one failure mode a guided tour cannot survive,
+ * because the reader concludes the tour is broken rather than that they have
+ * missed something.
+ *
+ * `--admin-shell-sidebar-top` is already the measured navbar plus the
+ * measured header plus a margin, published on <html> by AdminShell and kept
+ * current by a ResizeObserver — so this follows a header that grows a second
+ * line rather than restating a height that would then be wrong.
+ *
+ * On `[data-tour]` rather than per anchor, because the rule is about where
+ * the chrome is and not about any one step; a tour added later is covered
+ * without anybody remembering this.
+ */
+[data-tour] {
+    scroll-margin-top: var(--admin-shell-sidebar-top, 9.5rem);
+}
+
+/*
+ * The header's Tutorials lightbulb (TutorialMenu.js).
+ *
+ * Ported from PROCMIS verbatim, assets and timing included, for the reason
+ * the mascot was: the two systems read as one product family, and a cue that
+ * behaves one way in one of them and another way in the other is a cue
+ * somebody has to learn twice.
+ *
+ * The bulb lights — bright yellow with a glow — exactly while it shakes,
+ * then settles, once per cycle. Lit and still, or shaking and dark, both
+ * read as a fault; the point of pairing them is that the whole thing is one
+ * brief event rather than a control that is permanently agitated.
+ *
+ * It animates even under `prefers-reduced-motion`, which is a deliberate
+ * exception and not an oversight. The setting is about sustained motion that
+ * makes a page hard to read or use; this is a 1.1-second shake of a 20px
+ * glyph once every 2.4 seconds, in the corner, and the tutorials menu is the
+ * one control a new person most needs to notice. The mascot's idle bob,
+ * which *is* sustained, is suppressed under the same setting.
+ *
+ * `transform-origin` is at the top of the glyph so it swings from its cap
+ * like something hanging, rather than pivoting about its own middle.
+ */
+.doctrack-bulb__icon {
+    animation: doctrack-bulb-flash 2.4s ease-in-out infinite;
+    transform-origin: 50% 20%;
+}
+
+/* Lit only during the shake: 36%–64% of each cycle. */
+@keyframes doctrack-bulb-flash {
+    0%,
+    34%,
+    66%,
+    100% {
+        color: inherit;
+        filter: none;
+        transform: rotate(0);
+    }
+
+    38% {
+        color: #facc15;
+        filter: drop-shadow(0 0 7px rgb(250 204 21 / 0.95));
+        transform: rotate(-16deg);
+    }
+
+    43% {
+        transform: rotate(14deg);
+    }
+
+    48% {
+        transform: rotate(-10deg);
+    }
+
+    53% {
+        transform: rotate(8deg);
+    }
+
+    58% {
+        transform: rotate(-4deg);
+    }
+
+    62% {
+        color: #facc15;
+        filter: drop-shadow(0 0 7px rgb(250 204 21 / 0.95));
+        transform: rotate(0);
+    }
+}
+
+/*
+ * While the menu is open the bulb stops.
+ *
+ * The cue is "there is something here you have not looked at"; once somebody
+ * has opened it, a control still waving at them under their own cursor is
+ * noise, and it moves the thing they are about to click.
+ */
+.doctrack-bulb.is-open .doctrack-bulb__icon {
+    animation: none;
+    color: inherit;
+    filter: none;
+    transform: rotate(0);
+}
+
+/*
+ * The categorical chart palette.
+ *
+ * Custom properties rather than utility classes, because an inline SVG's
+ * `fill` is not a Tailwind utility and so is not reached by the dark theme's
+ * `--color-*` remap. Stating them here puts them under the same mechanism
+ * everything else uses: one declaration, one override under `html.dark`, and
+ * a component that never names a colour.
+ *
+ * The dark steps are **chosen**, not the light ones lightened. Both sets
+ * were run through the six checks against their own surface — white, and the
+ * card's #202b3b — for lightness band, chroma floor, contrast, and the pair
+ * separation a reader with protanopia, deuteranopia or tritanopia can
+ * actually resolve. Six is the ceiling that passes on a ring where each
+ * wedge touches two others; a seventh hue would be indistinguishable from
+ * one already here, which is why the kinds fold into six slots rather than
+ * growing a colour each.
+ *
+ * Slot order is the ring's order, so the pairs the checks were run on are
+ * the pairs that end up side by side. Re-ordering these is re-running the
+ * validation, not a cosmetic change.
+ */
+:root {
+    --chart-1: #07559e;
+    --chart-2: #0d9488;
+    --chart-3: #d97706;
+    --chart-4: #7c3aed;
+    --chart-5: #e11d48;
+    --chart-6: #a21caf;
+}
+
+html.dark {
+    --chart-1: #0ea5e9;
+    --chart-2: #10b981;
+    --chart-3: #d97706;
+    --chart-4: #8b5cf6;
+    --chart-5: #f43f5e;
+    --chart-6: #d946ef;
+}
+
+/*
+ * The canvas has to be as wide as the widest page, not as wide as the window.
+ *
+ * A Letter page is 816px and this pane is routinely narrower, so the page
+ * overflows the scroller. A block element does *not* grow to its overflowing
+ * content, so the wrapper — and with it the slate field and both of its side
+ * paddings — stopped at the visible width while the white page carried on
+ * past it from x=0. On screen that reads as a document with no canvas behind
+ * it and no left margin: the sheet starts flush against the card's own
+ * border, which is the one thing the field exists to prevent.
+ *
+ * `fit-content` sizes it to the page when the page is wider, `min-width`
+ * keeps it filling the pane when it is not, and `margin: 0 auto` on the page
+ * then centres it within whichever of the two is in force.
+ */
+.office-render {
+    width: fit-content;
+    min-width: 100%;
+}
+
 .office-render .docx-wrapper {
     /*
      * The canvas the pages sit on, replacing the library's own flat grey.

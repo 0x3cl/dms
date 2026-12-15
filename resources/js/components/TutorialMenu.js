@@ -67,13 +67,14 @@ export default defineComponent({
         <button
             type="button"
             data-tour="tutorials"
-            class="inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-sky-100 hover:text-[#07559e]"
+            class="doctrack-bulb inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-sky-100 hover:text-[#07559e]"
+            :class="{ 'is-open': open }"
             :aria-expanded="open"
             aria-haspopup="true"
             title="Tutorials"
             @click.stop="open = !open">
             <span class="sr-only">Tutorials</span>
-            <i class="fa-solid fa-lightbulb text-lg" aria-hidden="true"></i>
+            <i class="fa-solid fa-lightbulb doctrack-bulb__icon text-lg" aria-hidden="true"></i>
         </button>
 
         <Transition

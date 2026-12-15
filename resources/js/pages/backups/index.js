@@ -8,6 +8,7 @@ import Card from '../../components/Card';
 import ConfirmActionModal from '../../components/ConfirmActionModal';
 import ConfirmationCodeField from '../../components/ConfirmationCodeField';
 import IndexControls from '../../components/IndexControls';
+import GoogleDriveMark from '../../components/GoogleDriveMark';
 import Pagination from '../../components/Pagination';
 import RowActions from '../../components/RowActions';
 import ToggleSwitch from '../../components/ToggleSwitch';
@@ -58,7 +59,7 @@ export default defineComponent({
     name: 'Backups',
     components: {
         ActionMenu, AdminShell, Badge, Button, Card,
-        ConfirmActionModal, ConfirmationCodeField, Head, Link,
+        ConfirmActionModal, ConfirmationCodeField, GoogleDriveMark, Head, Link,
         IndexControls, Pagination, RowActions, ToggleSwitch,
     },
     props: {
@@ -372,7 +373,16 @@ export default defineComponent({
             checking: { tone: 'slate', icon: 'fa-solid fa-circle-notch fa-spin', label: 'Checking' },
             queued: { tone: 'amber', icon: 'fa-solid fa-clock', label: 'Waiting' },
             uploading: { tone: 'sky', icon: 'fa-solid fa-cloud-arrow-up', label: 'Copying' },
-            completed: { tone: 'emerald', icon: 'fa-brands fa-google-drive', label: 'On Drive' },
+            /*
+             * The only state drawn as the Drive logo rather than as an icon.
+             *
+             * The other five describe a *transfer* — waiting, copying, failed
+             * — and belong in the badge's own colour, where the colour is the
+             * thing being read. This one says the archive is on Drive, which
+             * is a statement about Drive, and the mark people recognise says
+             * it faster than the word underneath it.
+             */
+            completed: { tone: 'emerald', mark: 'drive', label: 'On Drive' },
             failed: { tone: 'rose', icon: 'fa-solid fa-triangle-exclamation', label: 'Copy failed' },
             skipped: { tone: 'slate', icon: 'fa-solid fa-minus', label: 'Not copied' },
         };
@@ -728,7 +738,17 @@ export default defineComponent({
                 *state*, and a scheduled backup's progress hidden behind a tab
                 nobody is on is the one thing this page may not do.
             -->
-            <div class="flex flex-wrap items-center gap-2 rounded-lg bg-slate-100 p-1">
+            <!--
+                A column of three on a phone and a row of three above it.
+
+                A third of the width each, which is what the old flex-1 gave
+                them, is narrower than "Schedule Backup" on a 320px screen — so
+                every tab broke over two lines and the strip read as three
+                stacked pairs of words with no edges between them. Stacked deliberately, each tab is one full-width
+                row, which is what a segmented control degrades to when the
+                segments no longer fit beside each other.
+            -->
+            <div class="grid gap-1 rounded-lg bg-slate-100 p-1 sm:grid-cols-3">
                 <button
                     v-for="entry in [
                         { key: 'schedule', label: 'Schedule Backup', icon: 'fa-solid fa-calendar-days' },
@@ -738,7 +758,7 @@ export default defineComponent({
                     :key="entry.key"
                     type="button"
                     :data-tour="'backups-tab-' + entry.key"
-                    class="flex-1 rounded-md px-4 py-2 text-xs font-bold uppercase tracking-wide transition"
+                    class="min-w-0 truncate rounded-md px-3 py-2 text-xs font-bold uppercase tracking-wide transition sm:px-4"
                     :class="tab === entry.key ? 'bg-white text-[#07559e] shadow-sm' : 'text-slate-500 hover:text-slate-700'"
                     @click="tab = entry.key">
                     <i :class="entry.icon" class="mr-2" aria-hidden="true"></i>{{ entry.label }}
@@ -882,13 +902,54 @@ export default defineComponent({
                             <ActionMenu :items="folderActions(folder)" :title="folder.date"
                                 @select="onFolderAction(folder, $event)" />
                         </div>
+                        <!--
+                            A count and the symbol the rest of this page already
+                            uses for that target, rather than the word.
+
+                            These three repeat on every card in the list, so
+                            what is read down the column is the symbol and the
+                            number — and spelled out they were wrong twice over
+                            besides: "1 files" does not agree with itself, and
+                            "1 database" and "1 files" describe the *kind* of
+                            archive in two different grammatical registers. The
+                            icons are the ones the archive rows below use for
+                            the same two targets, so a badge and the row it
+                            summarises cannot come to disagree.
+
+                            The sentence survives as the title and the
+                            accessible name, which is the only form in which
+                            most people will meet it — the same trade the
+                            register's own row chips make.
+                        -->
                         <div class="mt-3 flex flex-wrap gap-1">
-                            <Badge v-if="folder.database_count > 0" tone="sky">{{ folder.database_count }} database</Badge>
-                            <Badge v-if="folder.files_count > 0" tone="slate">{{ folder.files_count }} files</Badge>
-                            <Badge v-if="folder.auto_count > 0" tone="slate">{{ folder.auto_count }} scheduled</Badge>
+                            <Badge
+                                v-if="folder.database_count > 0"
+                                tone="sky"
+                                class="gap-1.5"
+                                :title="folder.database_count + ' database archive' + (folder.database_count === 1 ? '' : 's')">
+                                <i class="fa-solid fa-database" aria-hidden="true"></i>{{ folder.database_count }}
+                                <span class="sr-only">database archive{{ folder.database_count === 1 ? '' : 's' }}</span>
+                            </Badge>
+                            <Badge
+                                v-if="folder.files_count > 0"
+                                tone="slate"
+                                class="gap-1.5"
+                                :title="folder.files_count + ' storage archive' + (folder.files_count === 1 ? '' : 's')">
+                                <i class="fa-solid fa-box-archive" aria-hidden="true"></i>{{ folder.files_count }}
+                                <span class="sr-only">storage archive{{ folder.files_count === 1 ? '' : 's' }}</span>
+                            </Badge>
+                            <Badge
+                                v-if="folder.auto_count > 0"
+                                tone="slate"
+                                class="gap-1.5"
+                                :title="folder.auto_count + ' taken on the schedule'">
+                                <i class="fa-solid fa-calendar-days" aria-hidden="true"></i>{{ folder.auto_count }}
+                                <span class="sr-only">taken on the schedule</span>
+                            </Badge>
                             <Badge v-if="driveConfigured && driveFolders[folder.date]"
+                                class="gap-1.5"
                                 :tone="driveFolders[folder.date].in_flight > 0 ? 'sky' : (driveFolders[folder.date].copied === driveFolders[folder.date].total ? 'emerald' : 'amber')">
-                                <i class="fa-brands fa-google-drive" aria-hidden="true"></i>
+                                <GoogleDriveMark />
                                 <span v-if="driveFolders[folder.date].in_flight > 0">Copying {{ driveFolders[folder.date].in_flight }}</span>
                                 <span v-else>{{ driveFolders[folder.date].copied }} of {{ driveFolders[folder.date].total }} on Drive</span>
                             </Badge>
@@ -924,8 +985,9 @@ export default defineComponent({
                                 </td>
                                 <td class="py-3 pr-4 text-slate-600">{{ bytes(file.size) }}</td>
                                 <td class="py-3 pr-4">
-                                    <Badge v-if="drivePill(file.filename)" :tone="drivePill(file.filename).tone">
-                                        <i :class="drivePill(file.filename).icon" aria-hidden="true"></i>
+                                    <Badge v-if="drivePill(file.filename)" :tone="drivePill(file.filename).tone" class="gap-1.5">
+                                        <GoogleDriveMark v-if="drivePill(file.filename).mark === 'drive'" />
+                                        <i v-else :class="drivePill(file.filename).icon" aria-hidden="true"></i>
                                         {{ drivePill(file.filename).label }}
                                     </Badge>
                                     <span v-else class="text-xs text-slate-400">—</span>

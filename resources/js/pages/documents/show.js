@@ -1175,7 +1175,13 @@ export default defineComponent({
                     this. The column can now be narrower than its text, and
                     the text is what gives.
                 -->
-                <div class="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
+                <!-- A container query, not a breakpoint. What decides
+                     whether the heading and the controls fit side by side is
+                     the width of this card, which is the viewport minus the
+                     sidebar minus the shell's padding — a viewport breakpoint
+                     guesses at that and guesses differently on every screen
+                     that has the sidebar collapsed. -->
+                <div class="@container flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
                     <div class="min-w-0 flex-1 basis-[600px]">
                         <p class="text-xs font-bold uppercase tracking-[0.18em] text-[#07559e]">{{ document.type }}</p>
                         <!-- One line with an ellipsis, scrollable on hover,
@@ -1192,7 +1198,15 @@ export default defineComponent({
                             tabindex="0">{{ document.title }}</h2>
                         <p class="mt-2 font-mono text-sm text-slate-600">{{ document.code }}</p>
                     </div>
-                    <div class="flex shrink-0 flex-col items-end gap-2">
+                    <!-- Right-aligned only while it is actually to the right
+                         of something. Once the card is too narrow and this
+                         block drops under the heading, flush-right leaves the
+                         button, the badge and the sentence hanging off an
+                         edge nothing else shares — three widths ragged
+                         against the title's left margin. Below the threshold
+                         it takes the full width and reads from the same
+                         edge as everything above it. -->
+                    <div class="flex w-full shrink-0 flex-col items-start gap-2 @2xl:w-auto @2xl:items-end">
                         <!--
                             Where Back goes depends on who is reading. A signed-in
                             member of staff came from the register — on the tab and
@@ -1210,7 +1224,7 @@ export default defineComponent({
                              which level; it does not say what the level does, and
                              "confidential" is exactly the word people assume they
                              already understand. -->
-                        <p v-if="visibility" class="max-w-xs text-right text-xs text-slate-500">{{ visibility.description }}</p>
+                        <p v-if="visibility" class="max-w-xs text-xs text-slate-500 @2xl:text-right">{{ visibility.description }}</p>
                     </div>
                 </div>
 
@@ -1341,9 +1355,9 @@ export default defineComponent({
                              widest tile and the only technical one, so a
                              seventh hue across two columns would be the
                              loudest thing in the row rather than the quietest. -->
-                        <div class="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2">
-                            <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-                                <i class="fa-solid fa-file-code text-slate-400" aria-hidden="true"></i>Type
+                        <div class="min-w-0 rounded-xl border border-teal-200 bg-teal-50 p-4 sm:col-span-2">
+                            <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-teal-700">
+                                <i class="fa-solid fa-file-code text-teal-500" aria-hidden="true"></i>Type
                             </dt>
                             <!-- The extension and the sniffed type on one
                                  baseline: the two can disagree, and a reader
@@ -1352,8 +1366,8 @@ export default defineComponent({
                                  MIME type cut off at "…officedocument." has
                                  lost the half that distinguishes it. -->
                             <dd class="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                                <span class="text-sm font-bold uppercase text-slate-800">{{ previewFile.extension || '—' }}</span>
-                                <span class="min-w-0 break-all text-xs font-semibold text-slate-500">{{ previewFile.mime_type }}</span>
+                                <span class="text-sm font-bold uppercase text-teal-900">{{ previewFile.extension || '—' }}</span>
+                                <span class="min-w-0 break-all text-xs font-semibold text-teal-700">{{ previewFile.mime_type }}</span>
                             </dd>
                         </div>
                     </template>
@@ -1403,15 +1417,27 @@ export default defineComponent({
                 </p>
 
                 <!-- File actions are plain links: these routes return the file itself. -->
-                <div data-tour="document-actions" class="mt-7 flex flex-wrap gap-3 border-t border-slate-200 pt-5">
+                <!-- A grid rather than a wrapping row, and the reason is the
+                     narrow case. Wrapped, these buttons keep their content
+                     widths, so each line breaks wherever the next label
+                     happens not to fit and the column ends up ragged down one
+                     edge with a lone button stranded on the last line — seven
+                     controls of equal standing reading as four unrelated
+                     groups. auto-fit makes every cell the same width and the
+                     row always full, at whatever width the card is, without a
+                     breakpoint guessing how many fit: the count varies by
+                     what this reader may do, so no fixed column count is
+                     right for every viewer. The floor is the widest label
+                     ("Manage link") plus its icon, so nothing is cramped. -->
+                <div data-tour="document-actions" class="mt-7 grid grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] gap-3 border-t border-slate-200 pt-5">
                     <!-- The file is rendered below rather than behind a
                          button; what needs one is the trail, which is long and
                          read far less often. -->
-                    <button v-if="!viaLink" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#00aeef] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#009bd8]" data-tour="document-trail" @click="versionsOpen = false; commentsOpen = false; showingTrail = true">
+                    <button v-if="!viaLink" type="button" class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#00aeef] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#009bd8]" data-tour="document-trail" @click="versionsOpen = false; commentsOpen = false; showingTrail = true">
                         <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Audit Trail
                         <span class="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-xs font-bold">{{ logs.total }}</span>
                     </button>
-                    <a v-if="can.download" :href="downloadUrl" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-download" aria-hidden="true"></i>Download</a>
+                    <a v-if="can.download" :href="downloadUrl" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-download" aria-hidden="true"></i>Download</a>
                     <!-- Edit the document's *contents*, where the server says
                          this reader may. The URL comes off the preview
                          descriptor rather than being worked out here: whether
@@ -1425,12 +1451,12 @@ export default defineComponent({
                          the two Edits are different things — one changes the
                          title, the type and who is tagged, the other changes
                          the document itself and writes a new version. -->
-                    <a v-if="editorUrl" :href="editorUrl" @click="rememberEditorOrigin(editorUrl)" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-file-pen" aria-hidden="true"></i>Edit contents</a>
-                    <button v-if="isAuthenticated && !viaLink" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-log" @click="logging = true"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Log action</button>
-                    <button v-if="!viaLink" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-qr" @click="showingQr = true"><i class="fa-solid fa-qrcode" aria-hidden="true"></i>QR Tracker</button>
-                    <button v-if="can.link" type="button" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-share" @click="openSharing"><i class="fa-solid fa-link" aria-hidden="true"></i>{{ link ? 'Manage link' : 'Share by link' }}</button>
+                    <a v-if="editorUrl" :href="editorUrl" @click="rememberEditorOrigin(editorUrl)" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-file-pen" aria-hidden="true"></i>Edit contents</a>
+                    <button v-if="isAuthenticated && !viaLink" type="button" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-log" @click="logging = true"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Log action</button>
+                    <button v-if="!viaLink" type="button" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-qr" @click="showingQr = true"><i class="fa-solid fa-qrcode" aria-hidden="true"></i>QR Tracker</button>
+                    <button v-if="can.link" type="button" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-share" @click="openSharing"><i class="fa-solid fa-link" aria-hidden="true"></i>{{ link ? 'Manage link' : 'Share by link' }}</button>
                     <template v-if="can.manage">
-                        <Link :href="'/documents/' + document.id + '/edit'" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-pen" aria-hidden="true"></i>Edit details</Link>
+                        <Link :href="'/documents/' + document.id + '/edit'" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-pen" aria-hidden="true"></i>Edit details</Link>
                     </template>
                 </div>
 
@@ -1530,7 +1556,14 @@ export default defineComponent({
                             </Badge>
                         </div>
                     </div>
-                    <div class="flex shrink-0 flex-wrap items-center gap-3">
+                    <!-- Deliberately not shrink-0. That pinned the group at the width of
+                         all five buttons laid out in a line, so on a narrow
+                         card it ran straight off the right-hand edge and the
+                         last control was cut in half — a button you can see
+                         and cannot press. Allowed to shrink, the group wraps
+                         inside the width it actually has, and the header's
+                         own wrap drops it under the heading before that. -->
+                    <div class="flex min-w-0 flex-wrap items-center gap-3">
                         <!--
                             Hidden for a reader who is here on a share link.
 
@@ -1655,7 +1688,14 @@ export default defineComponent({
         <Transition
             enter-active-class="transition-transform duration-300 ease-out" enter-from-class="-translate-x-full" enter-to-class="translate-x-0"
             leave-active-class="transition-transform duration-200 ease-in" leave-from-class="translate-x-0" leave-to-class="-translate-x-full">
-            <aside v-if="commentsOpen" id="document-comments" class="fixed inset-y-0 left-0 z-50 flex w-full min-w-[22rem] flex-col bg-white shadow-2xl sm:w-[45%]" role="dialog" aria-modal="true" aria-label="Comments">
+            <!-- The 22rem floor is a *small-screen* exemption: a percentage
+                 width of a narrow viewport is a column too thin to hold a
+                 comment, which is what it guards against. Applied below sm it
+                 guards nothing and breaks the thing it was protecting — the
+                 panel is already the full width there, and a 352px minimum on
+                 a 320px phone is a drawer wider than the screen it is fixed
+                 to, so the close button sits off the right edge. -->
+            <aside v-if="commentsOpen" id="document-comments" class="fixed inset-y-0 left-0 z-50 flex w-full flex-col bg-white shadow-2xl sm:w-[45%] sm:min-w-[22rem]" role="dialog" aria-modal="true" aria-label="Comments">
                 <header class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-5 pb-4 pt-5">
                     <div class="min-w-0">
                         <p class="text-xs font-bold uppercase tracking-[.18em] text-[#07559e]">This file</p>

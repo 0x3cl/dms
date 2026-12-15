@@ -1,6 +1,6 @@
 ---
 name: doctrack-design-system
-description: "Use when writing or changing any page or component in this project's frontend — resources/js/pages/** or resources/js/components/**. Covers the inline-template .js convention, the brand tokens, the form field triad, the index/form/standalone page recipes, the dark-theme rule, and the conventions that are load-bearing rather than cosmetic. Activate before creating a page, adding a shared component, styling a table or form, or touching resources/css/app.css."
+description: "Use when writing or changing any page or component in this project's frontend — resources/js/pages/** or resources/js/components/**. Covers the inline-template .js convention, the brand tokens, the form field triad, the index/form/standalone page recipes, the dark-theme rule, the validated chart palette, the responsive rules that have already broken a screen here, and the conventions that are load-bearing rather than cosmetic. Activate before creating a page, adding a shared component, drawing a chart, styling a table or a row of buttons, or touching resources/css/app.css."
 ---
 
 # DocTrack Design System
@@ -27,6 +27,15 @@ export default defineComponent({
 `vite.config.js` aliases `vue` to `vue/dist/vue.esm-bundler.js` — the runtime **plus compiler** build — specifically so those backtick templates compile. Do not introduce a `.vue` file, and do not "fix" that alias.
 
 Consequence: **a template error is a build-time failure**, not something an editor catches. Run `npm run build` after touching a template.
+
+Two things inside that backtick string will break the build, both of which have:
+
+- **A backtick in a comment or a string.** The template *is* a template literal, so
+  `` `files.name` `` in an explanatory comment ends it. Write such a name plain.
+- **An HTML comment between two attributes** of the same tag. Put it above the
+  element.
+
+Escapes are literal too: write an em dash, not `\u2014`.
 
 ## Load-bearing conventions
 
@@ -77,9 +86,85 @@ Every form field, everywhere:
 - [ ] Titles `uppercase tracking-wide`
 - [ ] `.field` / `.error` / `.required-label` / `border-rose-500` used correctly
 - [ ] No `dark:` classes
-- [ ] Table has `overflow-x-auto`, a `min-w-[…]` and an empty state
+- [ ] Table has `overflow-x-auto`, a `min-w-[…]` and an empty state — and a
+      `table-fixed` one **must** have the `min-w`
 - [ ] Standalone page's `<main>` has `flex-1`
-- [ ] Destructive action goes through `ConfirmActionModal`
+- [ ] Destructive action goes through `ConfirmActionModal`; one whose consequences
+      reach people who are not on screen also asserts a server-issued code
+- [ ] A chart's palette came from `--chart-*`, and a new one was run through the
+      validator
+- [ ] A new `data-tour` anchor has a tour step, and every step's anchor exists
+
+## Responsive rules that have already broken a screen
+
+1. **`table-fixed` needs a `min-w-[…]`.** Fixed column widths that total more than
+   the viewport leave the flexible column a *negative* share: it collapses to
+   nothing and its contents spill under the next cell's background, which a `<td>`
+   does not clip. Give the table a floor and let the `overflow-x-auto` wrapper
+   scroll. Auto-layout tables shrink gracefully and need no floor.
+2. **A row of buttons is a grid, not `flex-wrap`.** Wrapped, each keeps its content
+   width, so lines break wherever the next label happens not to fit and the last
+   button is stranded. Use
+   `grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))]` with `w-full` on each
+   control — `auto-fit` rather than a breakpoint, because the count usually varies
+   by what the reader may do.
+3. **`shrink-0` on a control group pins it at its full laid-out width.** On a
+   narrow card the group runs off the edge and the last control is cut in half.
+   Use `min-w-0 flex-wrap`.
+4. **Decide by the card's width, not the viewport's.** Whether a heading and its
+   controls fit side by side depends on viewport minus sidebar minus shell
+   padding, which a `lg:` guesses at and guesses differently with the sidebar
+   collapsed. Put `@container` on the wrapper and `@2xl:` on the child. A block
+   that is flush-right beside something must read from the left edge once it has
+   wrapped underneath it.
+5. **Two plain utilities for one property are resolved by emission order**, not by
+   which attribute they sit in. A static `bg-white` can beat a bound
+   `:class` background. Where a state decides a property, let **one** expression
+   decide it.
+6. **A scroll container's background only covers the visible width.** A block
+   element does not grow to its overflowing content, so a canvas behind something
+   wider than the pane stops at the edge. `width: fit-content; min-width: 100%`.
+7. **`[data-tour]` carries `scroll-margin-top`.** driver.js scrolls its target to
+   the top of the viewport, which here is under the fixed navbar and the sticky
+   sub-header, so the cut-out lands on the chrome and the step reads as broken.
+   The rule is global in `app.css` — do not restate a header height.
+
+## Charts
+
+The palette is six validated hues as `--chart-1` … `--chart-6` in `app.css`, with
+their own steps under `html.dark`. Custom properties and not utilities, because an
+inline SVG's `fill` is not reached by the dark theme's `--color-*` remap.
+
+- **Do not invent a seventh.** Six is the ceiling that stays separable under
+  protanopia, deuteranopia and tritanopia on a form where each mark touches two
+  others; eight fails, measurably. Fold the tail into one slot.
+- **A hue follows the entity, never its rank.** Decide the slot on the server from
+  what the thing *is*, so a filter or a new upload cannot repaint the survivors.
+  Draw in slot order, so the ring's adjacent pairs are the validated ones.
+- **Identity is never colour alone.** Every series is named on a row carrying its
+  swatch, and each mark states itself on hover.
+- **Text wears text tokens**, never a series colour.
+- **Do not eyeball a new palette.** Run the `dataviz` skill's
+  `scripts/validate_palette.js` against both surfaces — white, and the dark card's
+  `#202b3b` — and fix every FAIL. The dark steps are *chosen*, not the light ones
+  lightened; lightening them failed the lightness band outright.
+- One drawing per fact in a card. A ring and a bar of the same split is the reader
+  asking which to believe.
+
+## Tutorials
+
+A step is dropped silently when its `data-tour` anchor is missing, so after adding
+or renaming one, diff the anchors the tours reference against the anchors the
+markup defines. Note that an anchor may be **bound** (`:data-tour="'x-' + key"`),
+so a grep for the literal attribute under-reports. A step whose element may not
+exist needs a `fallback`, which explains and ends the tour.
+
+Anchor a step on the `<Card>`, not on its eyebrow — `Card` has no
+`inheritAttrs: false`, so the attribute falls through to its `<section>` root and
+the whole card highlights.
+
+A tour about a *page* is its own tour. `system` is about the shell and runs on
+`/dashboard` only because that is where a new account lands.
 
 ## Do not add a permission check
 

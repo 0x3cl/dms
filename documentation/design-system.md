@@ -282,6 +282,75 @@ Three rules make it work:
 
 A page outside `AdminShell` — the landing page, the auth pages — must give its own `<main>` the class `flex-1`, because `app.js` wraps every page in a `flex min-h-screen flex-col` column and Vue cannot fall a class through onto an Inertia page's fragment root. Without it, a short page leaves a white gap above the footer. The auth pages add `flex items-center` to centre their card; `AdminShell` stays top-anchored on purpose, since tables should not recentre.
 
+## Charts
+
+Six categorical hues live as `--chart-1` … `--chart-6` in `app.css`, with their own
+steps under `html.dark`:
+
+| | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| light | `#07559e` | `#0d9488` | `#d97706` | `#7c3aed` | `#e11d48` | `#a21caf` |
+| dark | `#0ea5e9` | `#10b981` | `#d97706` | `#8b5cf6` | `#f43f5e` | `#d946ef` |
+
+Custom properties rather than utilities, because an inline SVG's `fill` is not a
+Tailwind utility and so is not reached by the dark theme's `--color-*` remap.
+
+Both sets were run through the `dataviz` skill's `scripts/validate_palette.js`
+against their own surface — white, and the dark card's `#202b3b` — and pass the
+lightness band, the chroma floor, contrast, and adjacent-pair separation under
+protanopia, deuteranopia and tritanopia. The dark steps are **chosen**, not the
+light ones lightened: lightening them failed the lightness band and the
+normal-vision floor outright.
+
+Four rules, each of which a drawing here has to keep.
+
+- **Six is the ceiling.** It is the most hues that stay separable on a form where
+  each mark touches two others; eight fails measurably. A seventh series folds into
+  an existing slot — never a generated hue.
+- **A hue follows the entity, never its rank.** Decide the slot on the server from
+  what the thing *is*, and draw in slot order, so the adjacent pairs on screen are
+  the pairs the validator checked and a filter cannot repaint the survivors.
+- **Identity is never colour alone.** Every series is named on a row carrying its
+  swatch — that row *is* the legend — and each mark states itself on hover.
+- **Text wears text tokens.** A figure in a series colour reads as a label for one
+  mark rather than as the whole.
+
+Slot order is the ring's order, so re-ordering these values means re-running the
+validation. One drawing per fact in a card: a ring and a bar of the same split is
+the reader asking which to believe.
+
+Bars elsewhere on a card are drawn against the **largest row**, not the total —
+"how much of each" reads better at small counts than a share of a whole nobody
+asked about. A ring is where a share of the whole is the question.
+
+## Responsive rules
+
+Each of these is written down because it has already broken a screen here.
+
+1. **A `table-fixed` table needs a `min-w-[…]`.** Fixed column widths totalling
+   more than the viewport leave the flexible column a negative share: it collapses
+   and its contents spill under the next cell's background, which a `<td>` does not
+   clip. Let the `overflow-x-auto` wrapper scroll instead. Auto-layout tables need
+   no floor.
+2. **A row of buttons is a grid**, `grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))]`
+   with `w-full` on each control — not `flex-wrap`, which keeps content widths and
+   strands the last button. `auto-fit` rather than a breakpoint, because the count
+   usually varies by what the reader may do.
+3. **`shrink-0` on a control group pins it at its full width**, so on a narrow card
+   it runs off the edge and the last control is cut in half. Use `min-w-0
+   flex-wrap`.
+4. **Decide by the card's width with a container query.** Whether a heading and its
+   controls fit side by side depends on viewport minus sidebar minus shell padding;
+   a `lg:` guesses, and guesses differently with the sidebar collapsed. `@container`
+   on the wrapper, `@2xl:` on the child. A block flush-right beside something must
+   read from the left edge once it has wrapped underneath it.
+5. **A scroll container's background only covers the visible width.** A block does
+   not grow to its overflowing content, so a canvas behind something wider than the
+   pane stops at the edge: `width: fit-content; min-width: 100%`.
+6. **Two plain utilities for one property are resolved by emission order**, not by
+   which attribute holds them — a static `bg-white` can beat a bound `:class`
+   background. Where a state decides a property, let one expression decide it.
+
 ## Conventions checklist
 
 Before finishing a page, confirm:

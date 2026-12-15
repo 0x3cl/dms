@@ -54,7 +54,7 @@ export default defineComponent({
     },
     template: `
     <span
-        class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+        class="inline-flex max-w-full shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase leading-4 tracking-wide"
         :class="kind.tone"
         :title="described"
         :aria-label="described">

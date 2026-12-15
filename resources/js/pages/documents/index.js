@@ -504,8 +504,17 @@ export default defineComponent({
                     and the uploader in *every* row. Fixed, the columns are
                     the widths below and a row absorbs its own change by
                     truncating its own title.
+
+                    The min-width is what makes that safe on a phone. The
+                    three fixed columns come to 36rem, so a viewport narrower
+                    than that left the Title column a negative share: it
+                    collapsed to nothing and its contents spilled under the
+                    next cell's background, which is not a narrow table but a
+                    broken one. With a floor the wrapper scrolls instead,
+                    which is the honest answer — a register row is four facts
+                    and none of them is the one to drop.
                 -->
-                <table class="w-full table-fixed text-left">
+                <table class="w-full min-w-[56rem] table-fixed text-left">
                     <thead class="border-y border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                         <tr>
                             <th class="px-4 py-4">Title</th>
@@ -576,7 +585,7 @@ export default defineComponent({
                                 <div class="flex items-center gap-3">
                                     <VisibilityBadge :visibility="document.visibility" icon-only reveal-on-hover />
                                     <div class="min-w-0">
-                                        <span class="block max-w-[300px] truncate font-medium text-slate-800" :title="document.title">{{ document.title }}</span>
+                                        <span class="block max-w-full truncate font-medium text-slate-800" :title="document.title">{{ document.title }}</span>
                                         <!--
                                             What the document has accumulated,
                                             under its own title: the version
@@ -610,7 +619,15 @@ export default defineComponent({
                                             "v1" is not a history — it is what
                                             every file is.
                                         -->
-                                        <span class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                                        <!-- Capped at the title's own width.
+                                             The strip is the only thing in
+                                             this cell with no bound on it, so
+                                             a wide chip pushed it past the
+                                             cell edge and under the tracking
+                                             code's background — the cell
+                                             clips nothing, and the next
+                                             column simply paints over it. -->
+                                        <span class="mt-1 flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                                             <!-- What the file actually is,
                                                  leading the strip so it lines
                                                  up down the column. A document
