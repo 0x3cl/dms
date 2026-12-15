@@ -14,6 +14,8 @@ use App\Support\SampleFile;
 use Illuminate\Console\Command;
 use Illuminate\Console\ConfirmableTrait;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Throwable;
 
@@ -288,7 +290,7 @@ class CreateDocument extends Command
         bool $stamp = false,
     ): Document {
         $title = $this->title();
-        $sample = SampleFile::make($kind === 'random' ? fake()->randomElement(SampleFile::KINDS) : $kind, $title);
+        $sample = SampleFile::make($kind === 'random' ? Arr::random(SampleFile::KINDS) : $kind, $title);
 
         /*
          * Through a temporary file and `UploadedFile`, because that is what
@@ -321,7 +323,7 @@ class CreateDocument extends Command
             file: $file,
             type: $types->random(),
             title: $title,
-            visibility: fake()->randomElement(DocumentVisibility::cases()),
+            visibility: Arr::random(DocumentVisibility::cases()),
             recipientIds: [],
             uploader: $uploader,
         );
@@ -341,9 +343,28 @@ class CreateDocument extends Command
         return $document;
     }
 
+    /**
+     * A subject and a month, drawn without Faker.
+     *
+     * **`fake()` is not defined on a deployment and never will be.** Laravel
+     * declares that helper only when Faker is actually installed, and
+     * `fakerphp/faker` is in `require-dev` — so on a server installed with
+     * `--no-dev` the function does not exist at all, and every call is a
+     * fatal undefined-function error, reported against this namespace
+     * because PHP falls back to the namespaced name before giving up. This
+     * command catches per document, so one missing helper read as
+     * twenty-five identical failures.
+     *
+     * The alternative was moving Faker into `require`, which ships a
+     * code-generation library to production so that a development-only
+     * command can pick a word out of a list. `Arr::random()` and `Carbon`
+     * are already there, and what this needed was never more than that.
+     */
     private function title(): string
     {
-        return fake()->randomElement(self::SUBJECTS).' — '.fake()->dateTimeThisYear()->format('M Y');
+        $month = Carbon::create(now()->year, random_int(1, now()->month), 1);
+
+        return Arr::random(self::SUBJECTS).' — '.$month->format('M Y');
     }
 
     /** A filename somebody might plausibly have chosen. */
