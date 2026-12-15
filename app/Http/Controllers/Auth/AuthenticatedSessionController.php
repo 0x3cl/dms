@@ -15,12 +15,23 @@ class AuthenticatedSessionController extends Controller
     /**
      * Display the login view.
      */
-    public function create(): Response
+    public function create(Request $request): Response
     {
-        // No props. `canRegister` went with self-registration: there is no
-        // sign-up page to offer, and a flag whose only value is `true` is a
-        // switch nothing can turn.
-        return Inertia::render('auth/login');
+        /*
+         * One prop, and it is the answer to "why am I looking at this page".
+         * An idle session ends behind an open tab and the reader did nothing
+         * to cause it, so arriving at a sign-in form with no explanation reads
+         * as the application having lost their work. It says what happened and
+         * nothing about who they are: the parameter is in a URL that may be
+         * bookmarked or shared.
+         *
+         * `canRegister` went with self-registration: there is no sign-up page
+         * to offer, and a flag whose only value is `true` is a switch nothing
+         * can turn.
+         */
+        return Inertia::render('auth/login', [
+            'expired' => $request->boolean('expired'),
+        ]);
     }
 
     /**
@@ -55,6 +66,19 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+
+        /*
+         * Signing out deliberately and being signed out for inactivity are the
+         * same act and not the same message. The idle case carries its reason
+         * in the URL and says it on the page itself — and carries *no* success
+         * flash, because a green "you have been signed out" toast over an amber
+         * "you were signed out because the session had been idle" is the same
+         * event reported twice in two tones, the first of which congratulates
+         * the reader on something they did not do.
+         */
+        if ($request->boolean('expired')) {
+            return redirect()->route('login', ['expired' => 1]);
+        }
 
         return redirect()->route('login')->with('success', 'You have been signed out.');
     }

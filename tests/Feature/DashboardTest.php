@@ -5,8 +5,13 @@ namespace Tests\Feature;
 use App\Enums\DocumentAction;
 use App\Models\Document;
 use App\Models\DocumentLog;
+use App\Models\File;
 use App\Models\User;
+use App\Services\Files\FileStorage;
+use App\Services\Files\FolderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -24,6 +29,32 @@ use Tests\TestCase;
 class DashboardTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Storage::fake('documents');
+        Storage::fake('public');
+    }
+
+    /**
+     * A real stored file, through the real storage service: there is no
+     * factory for `files`, and inventing one here would be a second statement
+     * of what a stored row looks like.
+     */
+    private function fileFor(User $owner, int $bytes): File
+    {
+        $file = app(FileStorage::class)->store(
+            UploadedFile::fake()->create('notes.pdf', 8, 'application/pdf'),
+            app(FolderService::class)->rootFor($owner),
+            $owner,
+        );
+
+        $file->forceFill(['size_bytes' => $bytes])->save();
+
+        return $file;
+    }
 
     private function document(User $owner, string $visibility): Document
     {
@@ -161,6 +192,64 @@ class DashboardTest extends TestCase
             ->assertInertia(fn ($page) => $page->has('office.documents')
                 ->has('office.people')
                 ->has('office.storage_bytes'));
+    }
+
+    public function test_the_doors_offered_follow_the_grants_that_open_them(): void
+    {
+        /*
+         * Nothing on this page is anybody else's data, so these decide only
+         * what is *offered*. A tile linking to a route that answers 403 is the
+         * sidebar's own rule read backwards — capability on screen that is not
+         * there — which is why the page is told rather than left to read
+         * `auth.permissions`, the array that decides nothing.
+         */
+        $narrow = Role::findOrCreate('Filing Only', 'web');
+        $narrow->syncPermissions([Permission::findOrCreate('documents.read', 'web')]);
+
+        $filingOnly = User::factory()->create();
+        $filingOnly->syncRoles([$narrow]);
+
+        $this->actingAs($filingOnly)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('can.readDocuments', true)
+                ->where('can.fileDocument', false)
+                ->where('can.readFiles', false));
+
+        $this->actingAs(User::factory()->create())
+            ->get('/dashboard')
+            ->assertInertia(fn ($page) => $page
+                ->where('can.readDocuments', true)
+                ->where('can.fileDocument', true)
+                ->where('can.readFiles', true));
+    }
+
+    public function test_the_storage_figure_states_what_the_trash_is_still_holding(): void
+    {
+        $user = User::factory()->create();
+
+        $live = $this->fileFor($user, 1_000);
+        $trashed = $this->fileFor($user, 4_000);
+        $trashed->delete();
+
+        /*
+         * `storage_bytes` reads through the soft-delete scope, so it is live
+         * storage — and the trashed bytes are still on disk until files:purge
+         * unlinks them. Reported apart rather than summed: one figure quietly
+         * covering both is how "1 KB used" beside a trash holding 4 KB reads
+         * as the whole answer.
+         */
+        $this->actingAs($user)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('stats.storage_bytes', 1_000)
+                ->where('stats.trashed_bytes', 4_000)
+                ->where('stats.files', 1)
+                ->where('stats.trashed', 1));
+
+        $this->assertTrue($live->exists);
     }
 
     public function test_every_storage_kind_carries_a_chart_slot(): void

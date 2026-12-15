@@ -4,9 +4,11 @@ import { createApp, h, nextTick } from 'vue';
 import AppFooter from './components/AppFooter';
 import AppNavbar from './components/AppNavbar';
 import NavigationSkeleton from './components/NavigationSkeleton';
+import SessionTimeoutDialog from './components/SessionTimeoutDialog';
 import ToastStack from './components/ToastStack';
 import './echo';
 import './preferences';
+import { watchSession } from './session';
 
 /*
  * Every page and component in this app is a plain `.js` file exporting
@@ -57,9 +59,19 @@ createInertiaApp({
                 h('div', { class: 'relative flex flex-1 flex-col' }, [h(App, props), h(NavigationSkeleton)]),
                 h(AppFooter),
                 h(ToastStack),
+                // The idle-session warning sits out here for ToastStack's own
+                // reason, one step further: it is watching something that
+                // outlives not just the visit but the page's whole lifetime,
+                // and it has to be able to raise itself on a tab nobody has
+                // touched for half an hour.
+                h(SessionTimeoutDialog),
             ]),
         })
             .use(plugin)
             .mount(el);
+
+        // After mount, so the first tick reads the props the page was given
+        // rather than finding no page at all.
+        watchSession();
     },
 });

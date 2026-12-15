@@ -8,6 +8,7 @@ import SheetEditor from '../../components/SheetEditor';
 import { csrfHeaders } from '../../csrf';
 import { editorReturn } from '../../editorReturn';
 import { pushToast } from '../../components/ToastStack';
+import { flushBeforeSignOut } from '../../session';
 
 /**
  * The document editor, and the two different promises its buttons make.
@@ -641,6 +642,8 @@ export default defineComponent({
             if (now) sealHistory();
         }, { immediate: true });
 
+        let releaseFlush = null;
+
         onMounted(() => {
             /*
              * Sent back here by the hold. The dialog opens on arrival with
@@ -649,6 +652,17 @@ export default defineComponent({
              * refusing to navigate.
              */
             if (props.held) leavingTo.value = props.heldFrom || backTo;
+
+            /*
+             * An idle session can end under an open editor, and up to twenty
+             * seconds of typing can be waiting on the autosave floor when it
+             * does. The hook below flushes on any visit — including the
+             * sign-out, which is one — but both requests would then be in
+             * flight at once and the server may process the logout first,
+             * ending the session the draft was to be written under. Awaited
+             * instead, so the dialog's promise that the draft is kept is true.
+             */
+            releaseFlush = flushBeforeSignOut(() => (dirty.value ? persist() : Promise.resolve()));
 
             window.addEventListener('beforeunload', leaving);
             window.addEventListener('popstate', returning);
@@ -681,6 +695,7 @@ export default defineComponent({
             window.removeEventListener('popstate', returning);
             document.removeEventListener('click', interceptClick, true);
             if (detach) detach();
+            if (releaseFlush) releaseFlush();
             clearTimers();
         });
 

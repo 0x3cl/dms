@@ -79,6 +79,29 @@ class DashboardController extends Controller
         $mine = fn () => Document::query()->uploadedBy($user->id)->select('documents.id');
 
         return Inertia::render('dashboard/index', [
+            /*
+             * Which of this page's own doors this account may actually walk
+             * through.
+             *
+             * Resolved here rather than from `auth.permissions` in the
+             * template, for the reason every other screen here resolves it
+             * here: that array is for drawing navigation and nothing on it is
+             * ever an authorization decision. What it buys is narrower than it
+             * looks — nothing on this page is anybody else's data, so none of
+             * these gates protects a figure. They stop the page offering a
+             * tile or a button that answers 403, which is the same rule the
+             * sidebar keeps: a visible control over a closed route reads as
+             * protection that is not there, in reverse.
+             *
+             * `/documents/track` needs none: it is inside the auth group with
+             * no permission of its own, because looking a code up is something
+             * every account may do.
+             */
+            'can' => [
+                'readDocuments' => $user->can('documents.read'),
+                'fileDocument' => $user->can('documents.create'),
+                'readFiles' => $user->can('files.read'),
+            ],
             'stats' => [
                 'uploaded' => Document::query()->uploadedBy($user->id)->count(),
                 'received' => $deliveredIds->count(),
@@ -108,6 +131,19 @@ class DashboardController extends Controller
                 'trashed' => File::onlyTrashed()->where('user_id', $user->id)->count()
                     + Folder::onlyTrashed()->where('user_id', $user->id)->where('is_root', false)->count()
                     + Document::query()->withdrawnBy($user->id)->count(),
+                /*
+                 * What the trash is still occupying on disk, which is the
+                 * other half of the figure above it.
+                 *
+                 * `storage_bytes` reads through the soft-delete scope, so it
+                 * is what this person has *live* — and a trashed file is still
+                 * on disk until `files:purge` unlinks it. Two figures sitting
+                 * in one strip, one of them silently excluding what the other
+                 * counts, is how somebody reads "120 MB used" beside a trash
+                 * holding 400 MB and concludes the first is the whole answer.
+                 * So the storage tile states what its own figure leaves out.
+                 */
+                'trashed_bytes' => (int) File::onlyTrashed()->where('user_id', $user->id)->sum('size_bytes'),
                 // Copies of this person's documents that have left the server.
                 // The register of releases, not the trail, because that is the
                 // table whose every row is one copy.

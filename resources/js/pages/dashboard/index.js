@@ -21,6 +21,18 @@ export default defineComponent({
     components: { AdminShell, Card, CountUp, FileTypeBadge, Head, Link, StorageDonut, UserAvatar, VisibilityBadge },
     props: {
         stats: { type: Object, required: true },
+        /*
+         * Which of this page's doors this account may walk through, computed
+         * on the server. Nothing here is a figure being withheld — every
+         * number on this page is the viewer's own — so these only decide
+         * whether a tile or a button is offered at all. A control over a route
+         * that answers 403 is the sidebar's rule read backwards: it reads as
+         * capability that is not there.
+         */
+        can: {
+            type: Object,
+            default: () => ({ readDocuments: true, fileDocument: true, readFiles: true }),
+        },
         classification: { type: Array, default: () => [] },
         activity: { type: Object, default: () => ({ days: [], total: 0, peak: 1 }) },
         types: { type: Array, default: () => [] },
@@ -58,7 +70,7 @@ export default defineComponent({
                 note: 'By you, all time',
                 icon: 'fa-solid fa-cloud-arrow-up',
                 tone: 'bg-sky-100 text-[#07559e]',
-                href: '/documents?tab=mine',
+                href: props.can.readDocuments ? '/documents?tab=mine' : null,
             },
             {
                 key: 'tagged',
@@ -67,16 +79,28 @@ export default defineComponent({
                 note: props.stats.received + ' acknowledged',
                 icon: 'fa-solid fa-inbox',
                 tone: 'bg-emerald-100 text-emerald-700',
-                href: '/documents?tab=shared',
+                href: props.can.readDocuments ? '/documents?tab=shared' : null,
             },
             {
                 key: 'storage',
                 label: 'Storage used',
                 text: readableSize(props.stats.storage_bytes),
-                note: props.stats.files + (props.stats.files === 1 ? ' file' : ' files'),
+                /*
+                 * The figure is live storage, because `File` is soft-deleted
+                 * and the sum reads through that scope. A trashed file is
+                 * still on disk until files:purge unlinks it, so where there
+                 * is any, the note says so — otherwise this tile and the trash
+                 * tile beside it are two measurements of different things with
+                 * nothing on screen saying which.
+                 */
+                note: props.stats.files
+                    + (props.stats.files === 1 ? ' file' : ' files')
+                    + (props.stats.trashed_bytes > 0
+                        ? ' · ' + readableSize(props.stats.trashed_bytes) + ' in trash'
+                        : ''),
                 icon: 'fa-solid fa-hard-drive',
                 tone: 'bg-violet-100 text-violet-700',
-                href: '/files',
+                href: props.can.readFiles ? '/files' : null,
             },
             {
                 key: 'pending',
@@ -85,7 +109,7 @@ export default defineComponent({
                 note: 'Access requests',
                 icon: 'fa-solid fa-hand',
                 tone: 'bg-amber-100 text-amber-700',
-                href: '/documents?requests=incoming',
+                href: props.can.readDocuments ? '/documents?requests=incoming' : null,
             },
             {
                 key: 'links',
@@ -102,7 +126,7 @@ export default defineComponent({
                 note: 'Files, folders, withdrawals',
                 icon: 'fa-solid fa-trash-can',
                 tone: 'bg-rose-100 text-rose-700',
-                href: '/files/trash',
+                href: props.can.readFiles ? '/files/trash' : null,
             },
         ]);
 
@@ -183,7 +207,7 @@ export default defineComponent({
             { key: 'bytes', label: 'Total storage', text: readableSize(props.office.storage_bytes), note: 'On disk', icon: 'fa-solid fa-server', tone: 'bg-violet-100 text-violet-700' },
         ]));
 
-        return { bars, busiestRows, code, filed, formatTimestamp, kindRows, levels, officeTiles, readableSize, readerRows, requestRows, tiles, track, typeRows };
+        return { bars, busiestRows, can: props.can, code, filed, formatTimestamp, kindRows, levels, officeTiles, readableSize, readerRows, requestRows, tiles, track, typeRows };
     },
     template: `
     <Head title="Dashboard" />
@@ -191,7 +215,7 @@ export default defineComponent({
         <div class="space-y-5">
             <!-- Quick actions -->
             <div data-tour="dashboard-actions" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <Link href="/documents/upload" class="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:gap-4 sm:p-5">
+                <Link v-if="can.fileDocument" href="/documents/upload" class="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md sm:gap-4 sm:p-5">
                     <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-lg text-[#07559e]"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i></span>
                     <span class="min-w-0 flex-1">
                         <span class="block text-sm font-bold uppercase tracking-wide text-slate-800">Upload a document</span>
@@ -412,7 +436,7 @@ export default defineComponent({
                             <p class="text-xs font-bold uppercase tracking-[.18em] text-[#07559e]">Your uploads</p>
                             <h2 class="mt-1 text-xl font-bold uppercase tracking-wide text-slate-900">Recently uploaded</h2>
                         </div>
-                        <Link href="/documents" class="text-sm font-bold text-[#07559e] hover:text-[#043d78]">View all</Link>
+                        <Link v-if="can.readDocuments" href="/documents" class="text-sm font-bold text-[#07559e] hover:text-[#043d78]">View all</Link>
                     </div>
                     <ul class="mt-6 divide-y divide-slate-100">
                         <li v-for="document in recentUploads" :key="document.id" class="py-3">
@@ -453,7 +477,7 @@ export default defineComponent({
                             <p class="text-xs font-bold uppercase tracking-[.18em] text-[#07559e]">Handled by you</p>
                             <h2 class="mt-1 text-xl font-bold uppercase tracking-wide text-slate-900">Recently received</h2>
                         </div>
-                        <Link href="/documents?tab=shared" class="text-sm font-bold text-[#07559e] hover:text-[#043d78]">View all</Link>
+                        <Link v-if="can.readDocuments" href="/documents?tab=shared" class="text-sm font-bold text-[#07559e] hover:text-[#043d78]">View all</Link>
                     </div>
                     <ul class="mt-6 divide-y divide-slate-100">
                         <li v-for="document in recentReceived" :key="document.id" class="py-3">
@@ -547,7 +571,7 @@ export default defineComponent({
                             <dd class="mt-2 text-2xl font-bold tabular-nums text-slate-900">{{ row.value }}</dd>
                         </div>
                     </dl>
-                    <Link href="/documents?requests=incoming" class="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#07559e] hover:text-[#043d78]">
+                    <Link v-if="can.readDocuments" href="/documents?requests=incoming" class="mt-6 inline-flex items-center gap-2 text-sm font-bold text-[#07559e] hover:text-[#043d78]">
                         <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>Open the requests panel
                     </Link>
                 </Card>

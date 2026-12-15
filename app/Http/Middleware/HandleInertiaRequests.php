@@ -67,6 +67,25 @@ class HandleInertiaRequests extends Middleware
                 // A user holds exactly one role; the first is the one.
                 'role' => $user?->getRoleNames()->first(),
                 'permissions' => $user ? $user->getAllPermissions()->pluck('name')->all() : [],
+                /*
+                 * When this session goes stale if nothing else is asked of the
+                 * server, as a unix timestamp in milliseconds.
+                 *
+                 * The page counts down to *this* rather than watching the
+                 * pointer and the keyboard for itself. A client-side idle
+                 * tracker is a second definition of the same thing and it
+                 * disagrees with the first: the framework slides the expiry on
+                 * every request, including the ones a page makes on its own,
+                 * so a tracker measuring human activity warns somebody whose
+                 * session is in no danger — and, worse, promises a minute to
+                 * somebody whose session has already gone.
+                 *
+                 * It rides on every response because every response is what
+                 * refreshes it; there is nothing to subscribe to.
+                 */
+                'expires_at' => $user
+                    ? (now()->addMinutes((int) config('session.lifetime'))->valueOf())
+                    : null,
             ],
             // The header bell. Lazy so a page that never renders it pays nothing.
             /*

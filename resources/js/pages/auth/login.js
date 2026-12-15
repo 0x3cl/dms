@@ -14,6 +14,12 @@ export default defineComponent({
     name: 'Login',
     components: { Head, Link },
     props: {
+        /*
+         * True when the reader is here because an idle session ended behind an
+         * open tab. They did nothing to cause it, so a sign-in form with no
+         * explanation reads as the application having lost their work.
+         */
+        expired: { type: Boolean, default: false },
     },
     setup() {
         const form = useForm({ login: '', password: '', remember: false });
@@ -50,6 +56,14 @@ export default defineComponent({
                     </div>
                     <p class="mt-5 text-sm text-slate-600">Use the employee ID issued to you by the office, or the email address on your account.</p>
                     <p v-if="success" class="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{{ success }}</p>
+                    <!-- Amber rather than rose: being signed out for inactivity
+                         is a thing that happened, not a thing that went wrong,
+                         and the one place this application paints a refusal red
+                         is where somebody has to act differently. -->
+                    <p v-if="expired" class="mt-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                        <i class="fa-solid fa-clock mt-0.5 shrink-0" aria-hidden="true"></i>
+                        <span>You were signed out because the session had been idle. Sign in again to carry on where you left off.</span>
+                    </p>
                     <!-- One field for both. Which of the two it is comes from
                          the shape of what was typed, on the server, so the
                          person never has to say. -->

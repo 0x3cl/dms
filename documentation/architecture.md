@@ -29,6 +29,7 @@ Defined once, in `app/Http/Middleware/HandleInertiaRequests::share()`:
 | Prop | Shape |
 | --- | --- |
 | `auth.user` | `{ id, name, employee_id, division, section }`, or `null` when signed out. Hand-picked, not the model. |
+| `auth.expires_at` | When this session goes stale if nothing else is asked of the server, in unix milliseconds; `null` when signed out. The page counts down to **this** rather than watching the pointer — the framework slides the expiry on requests a page makes by itself, so a client-side idle tracker disagrees with the server in both directions. See `resources/js/session.js`. |
 | `notifications` | Lazy. `{ items: [{ id, message, url, read, created_at }], unread }` from `NotificationController::feedFor()`. |
 | `flash.success` / `flash.error` | Lazy session reads. These are the **only** two flash keys in the app. A `success` raises a `ToastStack` toast; an `error` opens `FeedbackModal`. |
 | `accessRequest` | Lazy. The tracking code a reader was just refused, in its own session key, so the refusal page can offer "ask the uploader". Never the title — that would disclose the subject of a document to somebody just told they may not read it. |

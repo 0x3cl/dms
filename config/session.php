@@ -32,7 +32,18 @@ return [
     |
     */
 
-    'lifetime' => env('SESSION_LIFETIME', 120),
+    /*
+     * Thirty minutes, and it is an *idle* window rather than a ceiling: the
+     * framework slides this forward on every request, so it expires an account
+     * that has gone quiet and never one that is working.
+     *
+     * Long enough to read a document — this application is mostly reading, and
+     * reading generates no requests — and short enough to mean something on a
+     * shared office machine. The page warns a minute before it fires; see
+     * resources/js/session.js for why that countdown reads the server's own
+     * expiry rather than watching the mouse.
+     */
+    'lifetime' => env('SESSION_LIFETIME', 30),
 
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 
