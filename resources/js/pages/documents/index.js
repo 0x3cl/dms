@@ -6,6 +6,7 @@ import ConfirmActionModal from '../../components/ConfirmActionModal';
 import ConfirmDeleteModal from '../../components/ConfirmDeleteModal';
 import ConfirmationCodeField from '../../components/ConfirmationCodeField';
 import DocumentFilterModal from '../../components/DocumentFilterModal';
+import FileTypeBadge from '../../components/FileTypeBadge';
 import IndexControls from '../../components/IndexControls';
 import Pagination from '../../components/Pagination';
 import TrackDocumentCard from '../../components/TrackDocumentCard';
@@ -39,7 +40,7 @@ import PersonName from '../../components/PersonName';
  */
 export default defineComponent({
     name: 'DocumentsIndex',
-    components: { AdminShell, Card, ConfirmActionModal, ConfirmationCodeField, ConfirmDeleteModal, DocumentFilterModal, Head, IndexControls, Link, Pagination, PersonName, RowActions, TrackDocumentCard, UserAvatar, VisibilityBadge },
+    components: { AdminShell, Card, ConfirmActionModal, ConfirmationCodeField, ConfirmDeleteModal, DocumentFilterModal, FileTypeBadge, Head, IndexControls, Link, Pagination, PersonName, RowActions, TrackDocumentCard, UserAvatar, VisibilityBadge },
     props: {
         documents: { type: Object, required: true },
         types: { type: Array, default: () => [] },
@@ -610,6 +611,17 @@ export default defineComponent({
                                             every file is.
                                         -->
                                         <span class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                                            <!-- What the file actually is,
+                                                 leading the strip so it lines
+                                                 up down the column. A document
+                                                 whose file has been purged has
+                                                 none, and the strip simply
+                                                 starts at the next chip. -->
+                                            <FileTypeBadge
+                                                v-if="document.file"
+                                                :extension="document.file.extension"
+                                                :mime-type="document.file.mime_type"
+                                                :version="document.file.version" />
                                             <span
                                                 v-if="(document.file?.version ?? 1) > 1"
                                                 class="inline-flex items-center gap-1"

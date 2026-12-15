@@ -18,6 +18,7 @@ use App\Services\Files\SharingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -131,6 +132,68 @@ class FileManagerTest extends TestCase
 
         $this->actingAs($stripped->fresh())->get('/files')->assertForbidden();
         $this->actingAs(User::factory()->create())->get('/files')->assertOk();
+    }
+
+    /**
+     * A row offers only what the viewer could actually carry out.
+     *
+     * Two questions decide an action and the row has to answer both.
+     * `AccessResolver` answers the per-record one, and on your own file it is
+     * always yes; the route answers the module one. Built from the first
+     * alone, the kebab offered Copy, Rename, Move, Share a link, Change
+     * privacy, Replace and Edit contents to a role holding `files.read` and
+     * nothing else — seven entries whose routes all refuse.
+     *
+     * Nothing leaked: the listing fails closed and every one of those routes
+     * turned the request away. What it produced was a menu of doors that do
+     * not open, which is the thing a server-computed `can` prop exists to
+     * prevent — so this asserts the prop, not the refusal, because the
+     * refusal was never in doubt.
+     */
+    public function test_a_row_withholds_actions_the_viewers_role_cannot_perform(): void
+    {
+        // A role of its own: the seeded ones are shared state.
+        $role = Role::findOrCreate('Read Only Storage', 'web');
+        $role->syncPermissions([Permission::findOrCreate('files.read', 'web')]);
+
+        $reader = User::factory()->create();
+        $reader->syncRoles([$role]);
+        $reader = $reader->fresh();
+
+        $this->fileIn($this->root($reader), $reader, 'notes.docx');
+
+        $row = $this->actingAs($reader)->get('/files')
+            ->viewData('page')['props']['files']['data'][0];
+
+        // Reaching the listing is `files.read`, and the stream route carries
+        // no module gate by construction — both of these open.
+        $this->assertTrue($row['can']['view']);
+        $this->assertTrue($row['can']['download']);
+
+        foreach (['copy', 'rename', 'move', 'delete', 'share', 'replace'] as $action) {
+            $this->assertFalse($row['can'][$action], "{$action} is not offered without its permission");
+        }
+
+        $this->assertNull($row['editor_url'], 'the editor is not offered without files.edit');
+    }
+
+    /**
+     * And the owner of the same file, holding the whole module, is offered
+     * all of it — or the rule above would be a way to withhold everything.
+     */
+    public function test_a_row_offers_every_action_to_a_viewer_whose_role_holds_them(): void
+    {
+        $user = User::factory()->create();
+        $this->fileIn($this->root($user), $user, 'notes.docx');
+
+        $row = $this->actingAs($user)->get('/files')
+            ->viewData('page')['props']['files']['data'][0];
+
+        foreach (['view', 'download', 'copy', 'rename', 'move', 'delete', 'share', 'replace'] as $action) {
+            $this->assertTrue($row['can'][$action], "{$action} is offered to the owner");
+        }
+
+        $this->assertNotNull($row['editor_url'], 'a .docx the owner may replace is editable');
     }
 
     public function test_the_root_listing_shows_only_the_users_own_items(): void

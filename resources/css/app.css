@@ -1216,10 +1216,34 @@ html.dark .text-violet-500 {
      */
     background: var(--color-slate-200);
     padding: 1.5rem 1rem;
-    gap: 1.5rem;
+
+    /*
+     * The gutter between two pages, and the only thing that sets it.
+     *
+     * It was 1.5rem and drew about 54px, because docx-preview injects
+     * `.docx-wrapper>section.docx{…margin-bottom:30px}` into the document at
+     * render time and that margin was still standing — see the selector
+     * below for why. Two sources for one gap is how a measurement ends up
+     * being something nobody chose; this is now the only one, and it matches
+     * the 12px the editor's own layout pass puts between its sheets, so a
+     * document reads the same distance apart wherever it is drawn.
+     */
+    gap: 0.75rem;
 }
 
-.office-render .docx {
+/*
+ * Deliberately more specific than it looks like it needs to be.
+ *
+ * docx-preview writes its own `<style>` into the document when it renders,
+ * so its rules land *after* this file and win every tie. Its page rule is
+ * `.docx-wrapper>section.docx` — two classes and an element — so the obvious
+ * `.office-render .docx` loses to it, and had been losing silently: the
+ * 30px bottom margin stood, and so did the library's flat
+ * `0 0 10px rgba(0,0,0,0.5)` shadow in place of the sheet edge written out
+ * below. Three classes and an element is what it takes to say this instead
+ * of merely proposing it.
+ */
+.office-render .docx-wrapper > section.docx {
     margin: 0 auto;
 
     /*
@@ -1309,10 +1333,67 @@ html.dark .text-violet-500 {
     white-space: nowrap;
 }
 
-.office-sheet tr:first-child td,
-.office-sheet th {
+/*
+ * The headings: column letters along the top, row numbers down the left.
+ *
+ * They are what make a preview answerable — "the total in D14 is wrong" is a
+ * sentence somebody can only write if the drawing says which cell is D14 —
+ * and they are the sheet's own numbering rather than a count of what is
+ * drawn, which is only true because no row is dropped on the way in.
+ *
+ * Sticky inside the scroller, not outside it: a heading in its own element
+ * cannot stay aligned with a table it does not share a layout with. The
+ * corner is sticky on both axes and therefore has to outrank both.
+ */
+.office-sheet thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #e2e8f0;
+    color: #475569;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-align: center;
+    letter-spacing: 0.04em;
+}
+
+.office-sheet-number {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: #e2e8f0;
+    color: #475569;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.office-sheet-corner {
+    left: 0;
+    z-index: 3;
+}
+
+.office-sheet-gutter {
+    width: 3.25rem;
+}
+
+.office-sheet-filler-col {
+    width: 8rem;
+}
+
+.office-sheet tbody tr:first-child td {
     background: #f8fafc;
     font-weight: 700;
+}
+
+/*
+ * A fill read out of the file wins over that assumption. The first row is
+ * *usually* a header and this library cannot read the font that would say
+ * so, so the guess stays — but where the file states a colour, the file is
+ * no longer guessing and neither should this be.
+ */
+.office-sheet tbody td[style*="background"] {
+    font-weight: 400;
 }
 
 /*

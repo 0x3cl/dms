@@ -64,11 +64,36 @@ export function accessBadge(item) {
 }
 
 /**
+ * What a read across somebody's storage offers.
+ *
+ * Browse Buckets is `files.manage`, which is a **read** — the one clause
+ * reached after the tracked-document rule, granting view and download and
+ * nothing else. Its page implements exactly these four, and the menu was
+ * built for My Files, so on a bucket the viewer happens to own — where the
+ * grant is ownership and every ability is therefore true — it offered
+ * Rename, Edit contents, Replace file, Move, Share a link, Change privacy
+ * and Delete, and clicking any of them did nothing whatsoever. Not a
+ * refusal, not an error: nothing, because the page's handler has no branch
+ * for them.
+ *
+ * Stated as what Browse *keeps* rather than as what it drops, so an action
+ * added to the menu later is absent there until somebody implements it.
+ * That is the safe direction: a missing entry is a question, and an entry
+ * that does nothing is a bug report.
+ *
+ * Managing your own files is still one screen away and is still My Files,
+ * which is the screen named after it. Two places to rename a file is how one
+ * of them quietly stops matching the other.
+ */
+const READ_ONLY_ACTIONS = ['preview', 'download', 'copy', 'versions'];
+
+/**
  * The kebab menu for a row.
  *
- * `mode` is 'browse' or 'trash'. The trash offers two things and nothing else:
- * a trashed item cannot be renamed, moved, shared or previewed, and offering
- * any of those would mean either restoring it silently or failing.
+ * `mode` is 'browse', 'read' or 'trash'. The trash offers two things and
+ * nothing else: a trashed item cannot be renamed, moved, shared or previewed,
+ * and offering any of those would mean either restoring it silently or
+ * failing. 'read' is Browse Buckets — see above.
  */
 export function rowActions(item, kind, mode = 'browse') {
     const can = item.can ?? {};
@@ -169,7 +194,7 @@ export function rowActions(item, kind, mode = 'browse') {
     if (kind === 'file' && can.share) items.push({ key: 'privacy', label: 'Change privacy', icon: 'fa-solid fa-lock' });
     if (can.delete) items.push({ key: 'delete', label: 'Delete', icon: 'fa-solid fa-trash', tone: 'danger' });
 
-    return items;
+    return mode === 'read' ? items.filter((one) => READ_ONLY_ACTIONS.includes(one.key)) : items;
 }
 
 /**

@@ -249,6 +249,7 @@ export default defineComponent({
             }
 
             scrollTop.value = 0;
+            scrollLeft.value = 0;
             publish();
         };
 
@@ -322,6 +323,19 @@ export default defineComponent({
         const inSelection = (row, column) => row >= box.value.top && row <= box.value.bottom
             && column >= box.value.left && column <= box.value.right;
 
+        /*
+         * The headings a selection spans.
+         *
+         * They used to mark the active cell's row and column alone, which on
+         * a block says the wrong thing twice: it reports one cell where a
+         * range is selected, and it is the *corner* of the range it reports,
+         * so the heading moves to the far end as the drag is made. Marking
+         * what the selection covers is the readout people actually use to
+         * check they have the right block before applying something to it.
+         */
+        const rowSelected = (row) => row >= box.value.top && row <= box.value.bottom;
+        const columnSelected = (column) => column >= box.value.left && column <= box.value.right;
+
         const selectionLabel = computed(() => (
             box.value.top === box.value.bottom && box.value.left === box.value.right
                 ? address(active.value.row, active.value.column)
@@ -339,6 +353,29 @@ export default defineComponent({
             }
 
             return out;
+        };
+
+        /**
+         * Raise the sheet's own extent to take in a cell.
+         *
+         * The grid is drawn larger than the document (see `rowCount`), so a
+         * write can land past the end of what the file holds. This is the one
+         * place that difference is closed, and it is called from the writes
+         * themselves rather than from the drawing: putting something in a cell
+         * is what makes that cell part of the document, where looking at it is
+         * not. It only ever grows, because narrowing an extent would throw
+         * away whatever sits beyond it.
+         */
+        const cover = (row, column) => {
+            sheet.value.rows = Math.max(
+                sheet.value.rows,
+                Math.min(props.vocabulary.max_rows ?? 2000, row + 1),
+            );
+
+            sheet.value.columns = Math.max(
+                sheet.value.columns,
+                Math.min(props.vocabulary.max_columns ?? 64, column + 1),
+            );
         };
 
         // -------------------------------------------------------------- cells
@@ -381,6 +418,10 @@ export default defineComponent({
             const existing = cellAt(at);
             const style = existing?.s;
             const text = String(typed ?? '');
+            const where = parseAddress(at);
+
+            // Clearing a cell is not a reason to grow: it leaves nothing there.
+            if (text !== '' && where !== null) cover(where.row, where.column);
 
             if (text === '') {
                 if (style === undefined) delete sheet.value.cells[at];
@@ -452,8 +493,8 @@ export default defineComponent({
         const focusGrid = () => nextTick(() => gridEl.value?.focus());
 
         const step = (rows, columns, extend = false) => {
-            const row = Math.max(0, Math.min(active.value.row + rows, sheet.value.rows - 1));
-            const column = Math.max(0, Math.min(active.value.column + columns, sheet.value.columns - 1));
+            const row = Math.max(0, Math.min(active.value.row + rows, rowCount.value - 1));
+            const column = Math.max(0, Math.min(active.value.column + columns, columnCount.value - 1));
 
             active.value = { row, column };
 
@@ -470,10 +511,101 @@ export default defineComponent({
             if (! event?.shiftKey) anchor.value = { row, column };
 
             dragging.value = true;
+
+            /*
+             * The pointer is captured for the length of the drag, which is
+             * what makes "press and sweep" actually select a block.
+             *
+             * Without it the selection was grown by a `pointerenter` on each
+             * cell crossed, and that is only true of a pointer moving gently
+             * across a grid that is holding still. A fast sweep skips cells
+             * outright; crossing the sticky row-number column, the heading
+             * row or the edge of the pane leaves the gap unaccounted for;
+             * and — the one people actually hit — releasing the button
+             * anywhere outside the scroll pane never reached the `pointerup`
+             * that ends the drag, so the grid went on selecting under a
+             * pointer with nothing held down. That reads as a selection that
+             * will not stay put, which is indistinguishable from one that
+             * will not start.
+             *
+             * Captured, every move is delivered here wherever it happens and
+             * the release is guaranteed, so the drag has one beginning and
+             * one end. Touch is deliberately left out: a press and drag on a
+             * touch screen is how the grid is scrolled, and capturing it
+             * would trade a scroll everybody needs for a selection gesture
+             * that has no modifier to distinguish it.
+             */
+            if (event && event.pointerType !== 'touch' && gridEl.value?.setPointerCapture) {
+                try {
+                    gridEl.value.setPointerCapture(event.pointerId);
+                } catch {
+                    // A pointer that has already been released or captured
+                    // elsewhere; the drag simply falls back to pointerenter.
+                }
+            }
         };
 
         const extendTo = (row, column) => {
-            if (dragging.value) active.value = { row, column };
+            if (! dragging.value) return;
+            if (row === active.value.row && column === active.value.column) return;
+
+            active.value = { row, column };
+        };
+
+        /**
+         * The cell under the pointer, during a drag.
+         *
+         * Hit-tested rather than taken from the event's target, because the
+         * target of a captured pointer is the element that captured it — the
+         * scroll pane — for the whole drag.
+         */
+        const dragTo = (event) => {
+            if (! dragging.value) return;
+
+            /*
+             * A button that is no longer held ends the drag, whatever else
+             * was missed. `pointerup` can be lost to a context menu, a
+             * dropped capture or a window that took the focus mid-gesture,
+             * and the cost of missing it is the stuck state above — so the
+             * drag is also ended by the one fact that cannot be missed.
+             */
+            if ((event.buttons & 1) === 0) {
+                dragging.value = false;
+
+                return;
+            }
+
+            const under = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-cell]');
+
+            if (! under) return;
+
+            extendTo(Number(under.dataset.row), Number(under.dataset.column));
+        };
+
+        /*
+         * The capture is released here rather than left to the browser.
+         *
+         * It is released implicitly at `pointerup` anyway, and `click` and
+         * `dblclick` are dispatched after that — so double-click-to-edit is
+         * safe either way. Doing it explicitly is what makes that true of
+         * every ending rather than only the ordinary one: a `pointercancel`
+         * from a context menu or a gesture the system took over leaves the
+         * capture in place, and a grid still holding the pointer sends the
+         * next click somewhere nobody aimed it.
+         */
+        const endDrag = (event) => {
+            dragging.value = false;
+
+            const el = gridEl.value;
+            const id = event?.pointerId;
+
+            if (el && id !== undefined && el.hasPointerCapture?.(id)) {
+                try {
+                    el.releasePointerCapture(id);
+                } catch {
+                    // Already released; nothing to undo.
+                }
+            }
         };
 
         /**
@@ -538,6 +670,10 @@ export default defineComponent({
 
                     return;
                 }
+
+                const where = parseAddress(at);
+
+                if (where !== null) cover(where.row, where.column);
 
                 sheet.value.cells[at] = { ...cell, s: style };
             });
@@ -719,14 +855,6 @@ export default defineComponent({
             sheet.value.columns = Math.max(1, sheet.value.columns - 1);
         });
 
-        const addRows = () => mutate(() => {
-            sheet.value.rows = Math.min(props.vocabulary.max_rows ?? 2000, sheet.value.rows + 20);
-        });
-
-        const addColumns = () => mutate(() => {
-            sheet.value.columns = Math.min(props.vocabulary.max_columns ?? 64, sheet.value.columns + 4);
-        });
-
         const toggleFreeze = () => mutate(() => {
             sheet.value.frozen = ! sheet.value.frozen;
         });
@@ -776,6 +904,7 @@ export default defineComponent({
             window.removeEventListener('pointermove', onResize);
 
             if (resizing !== null) {
+                cover(0, resizing.column);
                 resizing = null;
                 publish();
             }
@@ -837,11 +966,101 @@ export default defineComponent({
             };
         };
 
-        const columns = computed(() => Array.from({ length: sheet.value.columns }, (_, index) => index));
+        /*
+         * The grid is drawn larger than the document holds, and the extra is
+         * blank space to write into rather than content.
+         *
+         * Asking for twenty more rows is asking the application to do the one
+         * thing it already knows it needs: a reader at the bottom of a sheet
+         * wants somewhere to carry on, every time, and a button is that answer
+         * given once per twenty rows. So the runway is kept ahead of the
+         * scroll instead, and nobody asks.
+         *
+         * It is a *view* and never a change to the document. Scrolling writes
+         * no draft, marks nothing dirty and commits no larger workbook — the
+         * stored extent rises only where something is actually put in one of
+         * those cells, which is `cover()`'s job. The alternative, growing
+         * `sheet.rows` on a scroll, would make reading a file an edit of it:
+         * an autosave fired by looking, and a committed version differing from
+         * its predecessor by two thousand empty rows.
+         *
+         * It only grows within a visit. A runway that shrank again when the
+         * reader scrolled back up would take the ground out from under a
+         * scroll already in progress, which reads as the sheet fighting them.
+         */
+        const RUNWAY_PX = 600;
+        const HEADING_W = 48;
+
+        const scrollTop = ref(0);
+        const scrollLeft = ref(0);
+        const viewport = ref(720);
+        const viewportWidth = ref(960);
+
+        /*
+         * Measured over the stored extent alone, so the count below cannot
+         * feed itself: the drawn extent depends on where the document ends,
+         * and where the document ends does not depend on what is drawn.
+         */
+        const contentHeight = computed(() => {
+            let y = 0;
+
+            for (let row = 0; row < sheet.value.rows; row++) y += heightOf(row);
+
+            return y;
+        });
+
+        const contentWidth = computed(() => {
+            let x = 0;
+
+            for (let column = 0; column < sheet.value.columns; column++) x += widthOf(column);
+
+            return x;
+        });
+
+        /*
+         * A blank row or column has no stored size, so the tail is measured at
+         * the default — the size those rows will actually be drawn at.
+         */
+        const rowCount = computed(() => {
+            const want = scrollTop.value + viewport.value + RUNWAY_PX;
+            const height = props.vocabulary.default_height ?? 26;
+            const spare = Math.max(0, Math.ceil((want - contentHeight.value) / height));
+
+            return Math.max(1, Math.min(props.vocabulary.max_rows ?? 2000, sheet.value.rows + spare));
+        });
+
+        const columnCount = computed(() => {
+            const want = scrollLeft.value + viewportWidth.value + RUNWAY_PX - HEADING_W;
+            const width = props.vocabulary.default_width ?? 104;
+            const spare = Math.max(0, Math.ceil((want - contentWidth.value) / width));
+
+            return Math.max(1, Math.min(props.vocabulary.max_columns ?? 64, sheet.value.columns + spare));
+        });
+
+        const columns = computed(() => Array.from({ length: columnCount.value }, (_, index) => index));
+
+        /*
+         * The table is given its own width in pixels, and that is load-bearing
+         * twice over rather than a tidy-up.
+         *
+         * `table-layout: fixed` applies only to a table whose width is *not*
+         * auto; left auto, the browser falls back to the automatic algorithm
+         * and the `<col>` widths become suggestions. Two things follow, and
+         * both were visible. Column widths are then decided by the cells that
+         * happen to be in the document — which, under virtualisation, is the
+         * band currently scrolled into view, so every scroll re-measured the
+         * sheet and the columns changed width under the reader. And the table
+         * shrank to the pane instead of overflowing it, so there was no
+         * horizontal scroll at all: the runway below reads a scroll position
+         * that could never move, and no column was ever added.
+         */
+        const tableWidth = computed(
+            () => columns.value.reduce((total, column) => total + widthOf(column), HEADING_W),
+        );
 
         /** Where every row begins, in pixels, so a scroll position names a row. */
         const offsets = computed(() => {
-            const count = sheet.value.rows;
+            const count = rowCount.value;
             const out = new Array(count + 1);
 
             out[0] = 0;
@@ -851,8 +1070,6 @@ export default defineComponent({
             return out;
         });
 
-        const scrollTop = ref(0);
-        const viewport = ref(720);
         const OVERSCAN = 8;
 
         /*
@@ -872,7 +1089,9 @@ export default defineComponent({
             requestAnimationFrame(() => {
                 queued = false;
                 scrollTop.value = el.scrollTop;
+                scrollLeft.value = el.scrollLeft;
                 viewport.value = el.clientHeight;
+                viewportWidth.value = el.clientWidth;
             });
         };
 
@@ -890,9 +1109,14 @@ export default defineComponent({
             if (! el) return;
 
             viewport.value = el.clientHeight;
+            viewportWidth.value = el.clientWidth;
 
             if (typeof ResizeObserver === 'function') {
-                watcher = new ResizeObserver(() => { viewport.value = el.clientHeight; });
+                watcher = new ResizeObserver(() => {
+                    viewport.value = el.clientHeight;
+                    viewportWidth.value = el.clientWidth;
+                });
+
                 watcher.observe(el);
             }
         });
@@ -906,7 +1130,7 @@ export default defineComponent({
         const rowAt = (y) => {
             const tops = offsets.value;
             let low = 0;
-            let high = sheet.value.rows - 1;
+            let high = rowCount.value - 1;
 
             while (low < high) {
                 const mid = (low + high + 1) >> 1;
@@ -934,7 +1158,7 @@ export default defineComponent({
          * starting below that cell would lose the whole block.
          */
         const band = computed(() => {
-            const count = sheet.value.rows;
+            const count = rowCount.value;
             const first = Math.max(0, rowAt(scrollTop.value) - OVERSCAN);
             const last = Math.min(count - 1, rowAt(scrollTop.value + viewport.value) + OVERSCAN);
             let top = first;
@@ -970,7 +1194,9 @@ export default defineComponent({
         const padBottom = computed(() => {
             const tops = offsets.value;
 
-            return tops[sheet.value.rows] - tops[Math.min(sheet.value.rows, band.value.bottom + 1)];
+            const count = rowCount.value;
+
+            return tops[count] - tops[Math.min(count, band.value.bottom + 1)];
         });
 
         /*
@@ -991,19 +1217,20 @@ export default defineComponent({
             if (top - HEADING_PX < el.scrollTop) el.scrollTop = Math.max(0, top - HEADING_PX);
             else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
 
-            let left = 48;
+            let left = HEADING_W;
 
             for (let column = 0; column < active.value.column; column++) left += widthOf(column);
 
             const right = left + widthOf(active.value.column);
 
-            if (left - 48 < el.scrollLeft) el.scrollLeft = Math.max(0, left - 48);
+            if (left - HEADING_W < el.scrollLeft) el.scrollLeft = Math.max(0, left - HEADING_W);
             else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth;
 
             // Taken from the element rather than waiting for its scroll event,
             // because the cell just revealed has to be in the band before
             // anything goes looking for it to type into.
             scrollTop.value = el.scrollTop;
+            scrollLeft.value = el.scrollLeft;
         });
 
         const formulaBar = computed({
@@ -1015,14 +1242,14 @@ export default defineComponent({
         });
 
         return {
-            book, sheet, columns, letters, selectionLabel,
-            active, inSelection, pick, extendTo, dragging, onKey, gridEl,
+            book, sheet, columns, letters, selectionLabel, HEADING_W,
+            active, inSelection, rowSelected, columnSelected, pick, extendTo, dragTo, endDrag, dragging, onKey, gridEl,
             editing, buffer, beginEdit, endEdit, formulaBar,
-            view, padTop, padBottom, onScroll, widthOf, startResize,
+            view, padTop, padBottom, onScroll, widthOf, startResize, tableWidth,
             styleOf, toggle, setStyle, alignTo, restyle,
             palette, paletteAt, openPalette, paint,
             canMerge, canUnmerge, mergeSelection, unmergeSelection,
-            insertRow, deleteRow, insertColumn, deleteColumn, addRows, addColumns,
+            insertRow, deleteRow, insertColumn, deleteColumn,
             toggleFreeze, sumSelection, undo, redo,
             selectSheet, addSheet, removeSheet, renaming, renameDraft, startRename, finishRename,
             palettes: PALETTE, formatLabels: FORMAT_LABELS,
@@ -1193,10 +1420,15 @@ export default defineComponent({
             class="min-h-0 flex-1 overflow-auto bg-slate-50 focus:outline-none"
             @keydown="onKey"
             @scroll.passive="onScroll"
-            @pointerup="dragging = false">
-            <table class="border-collapse select-none text-sm" style="table-layout: fixed;">
+            @pointermove="dragTo"
+            @pointerup="endDrag"
+            @pointercancel="endDrag"
+            @lostpointercapture="endDrag">
+            <table
+                class="border-collapse select-none text-sm"
+                :style="{ tableLayout: 'fixed', width: tableWidth + 'px' }">
                 <colgroup>
-                    <col style="width: 3rem;" />
+                    <col :style="{ width: HEADING_W + 'px' }" />
                     <col v-for="column in columns" :key="column" :style="{ width: widthOf(column) + 'px' }" />
                 </colgroup>
                 <thead>
@@ -1205,8 +1437,8 @@ export default defineComponent({
                         <th
                             v-for="column in columns"
                             :key="column"
-                            class="sticky top-0 z-20 h-7 border-b border-r border-slate-300 bg-slate-200 px-1 text-center text-xs font-bold text-slate-600"
-                            :class="{ 'bg-sky-200': column === active.column }">
+                            class="sticky top-0 z-20 h-7 border-b border-r border-slate-300 px-1 text-center text-xs font-bold"
+                            :class="columnSelected(column) ? 'bg-sky-200 text-[#07559e]' : 'bg-slate-200 text-slate-600'">
                             <span class="relative block">
                                 {{ letters(column) }}
                                 <span
@@ -1224,22 +1456,44 @@ export default defineComponent({
                     </tr>
                     <tr v-for="line in view" :key="line.row" :style="{ height: line.height + 'px' }">
                         <th
-                            class="sticky left-0 z-10 w-12 border-b border-r border-slate-300 bg-slate-200 text-center text-xs font-bold text-slate-600"
-                            :class="{ 'bg-sky-200': line.row === active.row }">
+                            class="sticky left-0 z-10 w-12 border-b border-r border-slate-300 text-center text-xs font-bold"
+                            :class="rowSelected(line.row) ? 'bg-sky-200 text-[#07559e]' : 'bg-slate-200 text-slate-600'">
                             {{ line.row + 1 }}
                         </th>
+                        <!--
+                            One class decides a cell's background, and that is
+                            the fix rather than a tidy-up. bg-white sat in the
+                            static class and bg-sky-50/70 in the bound one,
+                            which is not a cascade a template controls: both
+                            are plain utilities in the same layer, so which of
+                            the two wins is decided by the order Tailwind
+                            happens to emit them in — and bg-white won. The
+                            range was being selected the whole time and the
+                            formula bar said so; the cells simply never
+                            changed colour, which reads as a drag that does
+                            not work.
+
+                            The active cell stays white inside the tint, as it
+                            does in every spreadsheet: it is the one being
+                            typed into, and a block with no gap in it cannot
+                            say where that is.
+                        -->
                         <td
                             v-for="cell in line.cells"
                             :key="cell.column"
-                            class="relative overflow-hidden bg-white px-1 align-bottom"
+                            class="relative overflow-hidden px-1 align-bottom"
                             :rowspan="cell.rowspan"
                             :colspan="cell.colspan"
                             :class="[
                                 cell.border,
-                                inSelection(cell.row, cell.column) ? 'bg-sky-50/70' : '',
-                                cell.row === active.row && cell.column === active.column ? 'outline outline-2 -outline-offset-2 outline-[#07559e]' : '',
+                                cell.row === active.row && cell.column === active.column
+                                    ? 'bg-white outline outline-2 -outline-offset-2 outline-[#07559e]'
+                                    : (inSelection(cell.row, cell.column) ? 'bg-sky-100' : 'bg-white'),
                             ]"
                             :style="cell.css"
+                            data-cell
+                            :data-row="cell.row"
+                            :data-column="cell.column"
                             @pointerdown="pick(cell.row, cell.column, $event)"
                             @pointerenter="extendTo(cell.row, cell.column)"
                             @dblclick="beginEdit(cell.row, cell.column)">
@@ -1261,15 +1515,6 @@ export default defineComponent({
                     </tr>
                 </tbody>
             </table>
-
-            <div class="flex gap-2 px-3 py-2">
-                <button type="button" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-200" @click="addRows">
-                    <i class="fa-solid fa-plus mr-1.5" aria-hidden="true"></i>20 more rows
-                </button>
-                <button type="button" class="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-200" @click="addColumns">
-                    <i class="fa-solid fa-plus mr-1.5" aria-hidden="true"></i>4 more columns
-                </button>
-            </div>
         </div>
 
         <!-- The sheet tabs, at the bottom where every spreadsheet puts them. -->

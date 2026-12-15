@@ -1040,7 +1040,7 @@ class FileManagerController extends Controller
                 : null,
             'created_at' => $file->created_at,
             'updated_at' => $file->updated_at,
-            'can' => [
+            'can' => $this->permitted($user, [
                 'view' => $grant->allows(FileAbility::View),
                 'download' => $grant->allows(FileAbility::Download),
                 'copy' => $grant->allows(FileAbility::Copy),
@@ -1057,7 +1057,7 @@ class FileManagerController extends Controller
                  * query per row.
                  */
                 'replace' => $this->manager->mayReplace($user, $file),
-            ],
+            ]),
             /*
              * Where the document editor is for this row, or null.
              *
@@ -1098,14 +1098,63 @@ class FileManagerController extends Controller
             'visibility_tone' => $visibility->tone(),
             'created_at' => $folder->created_at,
             'updated_at' => $folder->updated_at,
-            'can' => [
+            'can' => $this->permitted($user, [
                 'rename' => $grant->allows(FileAbility::Rename),
                 'move' => $grant->allows(FileAbility::Move),
                 'copy' => $grant->allows(FileAbility::Copy),
                 'delete' => $grant->allows(FileAbility::Delete),
                 'share' => $grant->allows(FileAbility::Share),
-            ],
+            ]),
         ];
+    }
+
+    /**
+     * A row's abilities are both questions answered at once.
+     *
+     * `AccessResolver` answers the per-record one — may this person touch
+     * *this* item — and the route answers the module one, `files.create`,
+     * `files.edit`, `files.share`, `files.delete`. The kebab was built from
+     * the first alone, which is the half that is always true of your own
+     * file, so a role holding `files.read` and nothing else was offered
+     * Copy, Rename, Move, Share a link, Change privacy, Replace and Delete
+     * on everything it owned — seven entries whose routes all refuse. The
+     * listing fails closed, so nothing leaked; what it produced was a menu
+     * of doors that do not open, which is the thing a server-computed `can`
+     * prop exists to prevent.
+     *
+     * Both halves are required, and this is not a second gate: the route
+     * middleware is still the only thing enforcing the module permission and
+     * `AccessResolver` is still the only thing deciding the record. This is
+     * the page being told the truth about which of the two will refuse.
+     *
+     * `view` and `download` are deliberately not narrowed. Reaching the
+     * listing at all is `files.read`, and the stream route carries no module
+     * gate by construction — a public file is served to a reader with no
+     * account — so conditioning either here would hide a door that does
+     * open. `files.download` gates the *zip* of a selection, which is a
+     * different act and is gated where it happens.
+     *
+     * @param  array<string, bool>  $abilities
+     * @return array<string, bool>
+     */
+    private function permitted(User $user, array $abilities): array
+    {
+        $modules = [
+            'copy' => 'files.create',
+            'rename' => 'files.edit',
+            'move' => 'files.edit',
+            'replace' => 'files.edit',
+            'share' => 'files.share',
+            'delete' => 'files.delete',
+        ];
+
+        foreach ($modules as $ability => $permission) {
+            if (array_key_exists($ability, $abilities) && $abilities[$ability]) {
+                $abilities[$ability] = $user->can($permission);
+            }
+        }
+
+        return $abilities;
     }
 
     /**

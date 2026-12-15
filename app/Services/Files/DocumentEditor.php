@@ -134,6 +134,19 @@ class DocumentEditor
     public function mayEdit(?User $actor, File $file): bool
     {
         return $actor !== null
+            /*
+             * The module permission as well as the record one, because this
+             * is the single place both doors ask the question — the file
+             * row's `editor_url` and the preview descriptor's — and the
+             * editor's own routes carry `files.edit`. Without it a role that
+             * may read storage and not alter it was offered "Edit contents"
+             * on every document it owned, and the door refused.
+             *
+             * Here rather than at each caller for the reason `mayReplace()`
+             * is asked here: two answers to "may this person edit this" is
+             * how one of them comes to offer what the other refuses.
+             */
+            && $actor->can('files.edit')
             && $this->formatFor($file) !== null
             /*
              * A drawn mark the editor cannot lift out is the one format

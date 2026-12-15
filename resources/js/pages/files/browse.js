@@ -349,9 +349,14 @@ export default defineComponent({
                     </div>
                 </template>
 
+                <!-- mode="read": this page is a read across somebody's
+                     storage, and the kebab offers what it actually carries
+                     out. See rowActions() for why that is stated as a
+                     keep-list rather than as a drop-list. -->
                 <template v-else>
                     <FileGrid
                         v-if="filters.view === 'grid'"
+                        mode="read"
                         :folders="folders"
                         :files="files ? files.data : []"
                         :folder-href="folderHref"
@@ -361,6 +366,7 @@ export default defineComponent({
                         @preview="openPreview" />
                     <FileTable
                         v-else
+                        mode="read"
                         :folders="folders"
                         :files="files ? files.data : []"
                         :folder-href="folderHref"

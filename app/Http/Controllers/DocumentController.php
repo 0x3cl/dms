@@ -282,7 +282,7 @@ class DocumentController extends Controller
                  */
                 'logs as views_count' => fn ($logs) => $logs->where('action', DocumentAction::Viewed),
             ])
-            ->with('file:id,version');
+            ->with('file:id,version,extension,mime_type');
 
         return Inertia::render('documents/index', [
             'documents' => $query

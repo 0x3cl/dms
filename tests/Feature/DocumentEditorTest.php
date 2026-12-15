@@ -1383,6 +1383,67 @@ class DocumentEditorTest extends TestCase
     }
 
     /**
+     * A cell outside the sheet's declared extent is dropped, and the grid
+     * that is drawn is therefore not the grid that is kept.
+     *
+     * This is the rule `SheetEditor::cover()` is written against, and it is
+     * pinned here because it is silent: the server does not refuse such a
+     * draft, it cleans it — so a client that lets somebody type into a cell
+     * past `rows` or `columns` without raising the extent to take it in
+     * loses that cell at the next autosave, with nothing said on either
+     * side. The grid draws a runway of blank rows and columns ahead of the
+     * scroll, which is a *view*; `cover()` is what turns a write into the
+     * document actually getting bigger.
+     *
+     * The bound itself is right and is not what is being questioned — a
+     * sheet states its own size, and a cell outside it is malformed input.
+     * What this holds is that the two halves agree about where the edge is.
+     */
+    public function test_a_cell_outside_the_declared_extent_is_dropped(): void
+    {
+        $grid = EditorGrid::sanitize(['sheets' => [[
+            'name' => 'Sheet1',
+            'rows' => 4,
+            'columns' => 3,
+            'cells' => [
+                'A1' => ['v' => 'kept'],
+                'C4' => ['v' => 'kept, the far corner'],
+                'D4' => ['v' => 'one column too far'],
+                'A5' => ['v' => 'one row too far'],
+            ],
+        ]]]);
+
+        $cells = $grid['sheets'][0]['cells'];
+
+        $this->assertArrayHasKey('A1', $cells);
+        $this->assertArrayHasKey('C4', $cells);
+        $this->assertArrayNotHasKey('D4', $cells, 'a column past the extent is not kept');
+        $this->assertArrayNotHasKey('A5', $cells, 'a row past the extent is not kept');
+    }
+
+    /**
+     * Raising the extent is all it takes to keep the same cell, which is the
+     * other half of the rule above and the whole of what `cover()` does.
+     */
+    public function test_raising_the_extent_keeps_the_cell_that_was_dropped(): void
+    {
+        $grid = EditorGrid::sanitize(['sheets' => [[
+            'name' => 'Sheet1',
+            'rows' => 5,
+            'columns' => 4,
+            'cells' => [
+                'D4' => ['v' => 'one column too far'],
+                'A5' => ['v' => 'one row too far'],
+            ],
+        ]]]);
+
+        $cells = $grid['sheets'][0]['cells'];
+
+        $this->assertArrayHasKey('D4', $cells);
+        $this->assertArrayHasKey('A5', $cells);
+    }
+
+    /**
      * Two sheets of one name is a workbook Excel refuses outright.
      *
      * Enforced where the draft is cleaned rather than left to the writer, or

@@ -16,6 +16,7 @@ import useLiveTrail from '../../composables/useLiveTrail';
 import TrailFilters from '../../components/TrailFilters';
 import TrailVersionTabs from '../../components/TrailVersionTabs';
 import { formatTimestamp } from '../../utils/format-date';
+import { readableSize } from '../../utils/file-rows';
 import { registerHref } from '../../registerReturn';
 import PersonName from '../../components/PersonName';
 import RecipientPicker from '../../components/RecipientPicker';
@@ -1139,6 +1140,7 @@ export default defineComponent({
             versionsOpen,
             showingTrail,
             formatTimestamp,
+            readableSize,
             isAuthenticated,
             logForm,
             logging,
@@ -1212,25 +1214,149 @@ export default defineComponent({
                     </div>
                 </div>
 
-                <dl class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                    <div>
-                        <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Uploaded by</dt>
-                        <dd class="mt-1 font-semibold text-slate-800">
+                <!--
+                    The document's facts, as tiles.
+
+                    They were seven label-and-value pairs in a bare grid, and
+                    two things followed. Nothing said where one fact ended and
+                    the next began, so the row read as a paragraph of
+                    alternating sizes rather than as a set of answers; and two
+                    of the seven are **doors** — the number of logged actions
+                    is the trail, the filename is the bytes — which a reader
+                    had no way to tell from the five that are only facts. A
+                    tile gives each fact an edge, and the two that lead
+                    somewhere answer the pointer and the keyboard.
+
+                    A hue per fact, so a reader coming back to the page finds
+                    the one they want by position *and* colour rather than by
+                    reading four labels. They are drawn from the families the
+                    dark theme remaps — a utility keeps its meaning there and
+                    only its value changes, so a family outside that set would
+                    be the one tile still glowing in a dark room. The class
+                    names are written out rather than composed, because the
+                    scanner reads this file as text: a class built as
+                    bg-{hue}-50 is a class that never gets generated.
+
+                    The clickable half is a stretched link rather than a tile
+                    that is itself a button: a <button> between <dl> and <dt>
+                    is not a list any more, and wrapping the value alone would
+                    leave most of the tile dead to the pointer. The overlay
+                    covers the tile and the real control keeps the focus ring.
+
+                    Every cell carries min-w-0. A grid item's default minimum
+                    is its content, so one unbroken string — a MIME type, a
+                    long filename — widens its column past its share and
+                    pushes the rest of the row out of the card. That is the
+                    single reason a responsive grid stops being responsive,
+                    and it cannot be seen until somebody files a file with a
+                    long name.
+                -->
+                <dl class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div class="min-w-0 rounded-xl border border-sky-200 bg-sky-50 p-4">
+                        <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-sky-700">
+                            <i class="fa-solid fa-user text-sky-500" aria-hidden="true"></i>Uploaded by
+                        </dt>
+                        <dd class="mt-2 truncate text-sm font-bold text-slate-800">
                             <PersonName :id="document.uploader?.id" :name="document.uploader?.name ?? document.uploader_name" :closed="Boolean(document.uploader?.deleted_at)" />
                         </dd>
                     </div>
-                    <div>
-                        <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Uploaded</dt>
-                        <dd class="mt-1 font-semibold text-slate-800">{{ formatTimestamp(document.created_at) }}</dd>
+                    <div class="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                        <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-emerald-700">
+                            <i class="fa-solid fa-calendar-plus text-emerald-500" aria-hidden="true"></i>Uploaded
+                        </dt>
+                        <dd class="mt-2 text-sm font-bold text-slate-800">{{ formatTimestamp(document.created_at) }}</dd>
                     </div>
-                    <div>
-                        <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Last updated</dt>
-                        <dd class="mt-1 font-semibold text-slate-800">{{ formatTimestamp(document.updated_at) }}</dd>
+                    <div class="min-w-0 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                        <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-amber-700">
+                            <i class="fa-solid fa-clock-rotate-left text-amber-500" aria-hidden="true"></i>Last updated
+                        </dt>
+                        <dd class="mt-2 text-sm font-bold text-slate-800">{{ formatTimestamp(document.updated_at) }}</dd>
                     </div>
-                    <div>
-                        <dt class="text-xs font-bold uppercase tracking-wide text-slate-500">Actions logged</dt>
-                        <dd class="mt-1 font-semibold text-slate-800">{{ logs.total }}</dd>
+
+                    <!-- A door: the count is the trail, so it opens it. For a
+                         link holder it is not — the trail ships empty, because
+                         a history of who else received a document is a
+                         disclosure a URL does not buy — so there the tile
+                         states the number and stays shut. -->
+                    <div
+                        class="group relative min-w-0 rounded-xl border border-indigo-200 bg-indigo-50 p-4 transition"
+                        :class="viaLink ? '' : 'hover:border-indigo-400 hover:shadow-sm focus-within:border-indigo-400'">
+                        <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-indigo-700">
+                            <i class="fa-solid fa-list-check text-indigo-500" aria-hidden="true"></i>Actions logged
+                        </dt>
+                        <dd class="mt-2 text-sm font-bold text-slate-800">
+                            <button
+                                v-if="!viaLink"
+                                type="button"
+                                class="rounded text-left after:absolute after:inset-0 after:rounded-xl focus:outline-none focus-visible:underline"
+                                :aria-label="'Open the audit trail — ' + logs.total + ' actions logged'"
+                                @click="versionsOpen = false; commentsOpen = false; showingTrail = true">{{ logs.total }}</button>
+                            <span v-else>{{ logs.total }}</span>
+                        </dd>
+                        <i v-if="!viaLink" class="fa-solid fa-arrow-right absolute right-4 top-4 text-xs text-indigo-400 transition group-hover:translate-x-0.5 group-hover:text-indigo-700" aria-hidden="true"></i>
                     </div>
+
+                    <!--
+                        What the bytes are, from the preview descriptor rather
+                        than from the document row.
+
+                        documents.file_name is the register's label and
+                        files.name is the folder's, and both are frozen at the
+                        name the file was first filed under — a replacement
+                        deliberately does not rewrite either. The descriptor
+                        answers for **the version on screen**, so these three
+                        agree with what Download hands over and with the
+                        version badge above them. It is also why they appear
+                        once it has been fetched rather than being shipped
+                        with the page: the descriptor is a request per file by
+                        design, and these are the same answer it is already
+                        going to give.
+                    -->
+                    <template v-if="previewFile && previewFile.size">
+                        <!-- The other door. A plain <a>, because the stream
+                             route returns the file itself and an Inertia visit
+                             cannot follow one. -->
+                        <div
+                            class="group relative min-w-0 rounded-xl border border-violet-200 bg-violet-50 p-4 transition"
+                            :class="can.download ? 'hover:border-violet-400 hover:shadow-sm focus-within:border-violet-400' : ''">
+                            <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-violet-700">
+                                <i class="fa-solid fa-file-lines text-violet-500" aria-hidden="true"></i>File
+                            </dt>
+                            <dd class="mt-2 break-words text-sm font-bold text-slate-800" :title="previewFile.name">
+                                <a
+                                    v-if="can.download"
+                                    :href="downloadUrl"
+                                    class="rounded after:absolute after:inset-0 after:rounded-xl focus:outline-none focus-visible:underline">{{ previewFile.name }}</a>
+                                <span v-else>{{ previewFile.name }}</span>
+                            </dd>
+                            <i v-if="can.download" class="fa-solid fa-download absolute right-4 top-4 text-xs text-violet-400 transition group-hover:text-violet-700" aria-hidden="true"></i>
+                        </div>
+                        <div class="min-w-0 rounded-xl border border-orange-200 bg-orange-50 p-4">
+                            <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-orange-700">
+                                <i class="fa-solid fa-hard-drive text-orange-500" aria-hidden="true"></i>Size
+                            </dt>
+                            <dd class="mt-2 text-sm font-bold text-slate-800">{{ readableSize(previewFile.size) }}</dd>
+                        </div>
+                        <!-- The one left neutral, and on purpose: it is the
+                             widest tile and the only technical one, so a
+                             seventh hue across two columns would be the
+                             loudest thing in the row rather than the quietest. -->
+                        <div class="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2">
+                            <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+                                <i class="fa-solid fa-file-code text-slate-400" aria-hidden="true"></i>Type
+                            </dt>
+                            <!-- The extension and the sniffed type on one
+                                 baseline: the two can disagree, and a reader
+                                 who needs to know that needs to see both at
+                                 once. It wraps rather than truncating, since a
+                                 MIME type cut off at "…officedocument." has
+                                 lost the half that distinguishes it. -->
+                            <dd class="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                <span class="text-sm font-bold uppercase text-slate-800">{{ previewFile.extension || '—' }}</span>
+                                <span class="min-w-0 break-all text-xs font-semibold text-slate-500">{{ previewFile.mime_type }}</span>
+                            </dd>
+                        </div>
+                    </template>
                 </dl>
 
                 <div v-if="document.visibility !== 'public' && (document.recipients?.length || removedViewers.length)" class="mt-6 border-t border-slate-200 pt-5">

@@ -33,6 +33,17 @@ import { pushToast } from '../../components/ToastStack';
  * debounce alone never fires for somebody who types continuously for an hour,
  * which is exactly the person with the most to lose.
  *
+ * **A workbook's is prompt, and that is the same rule rather than an
+ * exception to it.** The debounce exists to stop a request per keystroke, and
+ * only one of these two surfaces has keystrokes: an edit to a grid arrives
+ * whole — a cell is committed with Enter, with Tab, or by clicking elsewhere
+ * — so the person has already debounced it and the wait buys nothing. It
+ * costs something real instead. Nothing in the browser evaluates a formula
+ * (see `SheetEditor` for why there is one evaluator and why it is the one
+ * that will write the file), so the answers come back on this response: two
+ * seconds of debounce is two seconds of a sum somebody has just typed sitting
+ * on screen without its answer, under a spinner saying so.
+ *
  * **It is flushed on the way out.** `beforeunload` posts what is unsaved with
  * `keepalive`, so closing the tab mid-sentence keeps the sentence, and the
  * browser's own "leave this page?" prompt is still raised, because a flush is
@@ -40,6 +51,7 @@ import { pushToast } from '../../components/ToastStack';
  */
 
 const AUTOSAVE_IDLE = 2000;
+const SHEET_IDLE = 300;
 const AUTOSAVE_FLOOR = 20000;
 
 const clock = (value) => {
@@ -176,9 +188,30 @@ export default defineComponent({
             dirty.value = true;
             schedule();
         });
-        const calculating = computed(() => props.format === 'sheet' && (dirty.value || saving.value));
         const savedAt = ref(props.draft?.saved_at ?? null);
         const failed = ref(false);
+
+        /*
+         * True only while an answer is actually outstanding.
+         *
+         * It was `dirty || saving`, which went wrong in the one state where
+         * the page had something to say: a failed autosave leaves the
+         * document dirty for as long as the connection is down, so the grid
+         * went on claiming it was calculating about a request that had
+         * already given up — while the status line two inches away said the
+         * draft could not be saved. A spinner that never stops is read as
+         * the application having hung, which is the opposite of what the
+         * failure actually means, and it is the one reading that stops
+         * somebody trusting the number underneath it.
+         *
+         * It still covers every edit rather than only the ones that change
+         * an answer, because the page cannot tell a formula from a label —
+         * that is exactly the knowledge it does not have. With the prompt
+         * schedule above that is a flicker rather than a claim.
+         */
+        const calculating = computed(
+            () => props.format === 'sheet' && ! failed.value && (dirty.value || saving.value),
+        );
 
         let idleTimer = null;
         let floorTimer = null;
@@ -273,7 +306,7 @@ export default defineComponent({
             if (! props.can.save) return;
 
             clearTimers();
-            idleTimer = setTimeout(() => persist(), AUTOSAVE_IDLE);
+            idleTimer = setTimeout(() => persist(), props.format === 'sheet' ? SHEET_IDLE : AUTOSAVE_IDLE);
             floorTimer = setTimeout(() => persist(), AUTOSAVE_FLOOR);
         };
 
@@ -396,19 +429,34 @@ export default defineComponent({
         /*
          * Leaving the *document* — a typed address, a reload, a closed tab.
          *
-         * Nothing on the page can intercept those; the browser's own prompt
-         * is the only thing there is, and it is raised whenever there is
-         * **unsaved work**, not only when a keystroke is outstanding. The
-         * narrower test was defensible — once the autosave has run nothing
-         * is at risk — and it meant somebody who typed another address
-         * walked straight out of an edit they had not finished, with no
-         * mention of it. The draft survives either way; being asked is the
-         * point.
+         * Nothing on the page can intercept those, so the browser's own
+         * prompt is the only thing there is, and it is raised **only where
+         * something would actually be lost**: keystrokes the autosave has
+         * not written yet.
+         *
+         * It used to be raised for an open draft as well, on the reasoning
+         * that somebody typing another address should not walk out of an
+         * unfinished edit without being asked. That reasoning was about
+         * *awareness* and the prompt was answering it with a warning about
+         * *loss* — and the warning was false. A draft is written to the
+         * server; a reload reopens the editor on it and says so, which is
+         * the whole point of a draft. So the commonest thing anybody does to
+         * a page they are working on, refreshing it, raised a dialog saying
+         * their information might not be saved, about information that was.
+         * A prompt that cries wolf on every refresh is one nobody reads on
+         * the occasion it is telling the truth.
+         *
+         * Nothing is given up by narrowing it, because the awareness half
+         * was never this prompt's job in the first place: `HoldTheOpenEditor`
+         * redirects every navigation elsewhere in the application back here
+         * while a draft is open, and `leavingTo` is the dialog that then
+         * states both true things. This covers only what that middleware
+         * cannot see — the tab closing — and there the draft survives.
          */
         const leaving = (event) => {
-            if (! guarding.value || ! unsaved.value) return;
+            if (! guarding.value || ! dirty.value) return;
 
-            if (dirty.value) persist({ keepalive: true });
+            persist({ keepalive: true });
 
             // The flush is best-effort, so the browser's own prompt stays.
             event.preventDefault();
