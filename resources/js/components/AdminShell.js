@@ -39,16 +39,6 @@ import useCloseOnTutorial from '../composables/useCloseOnTutorial';
  * either moved into the page that absorbed it or stayed as a redirect.
  */
 const MODULES = [
-    /*
-     * Setup sits above the Dashboard because it answers the question that comes
-     * before every other screen: is this installation actually working. It is
-     * the one entry gated on a *role* rather than a permission — everything it
-     * reports is a fact about the server, and the remedy for each line is a
-     * shell, so there is nobody to grant it to who is not already SUPERADMIN.
-     * See App\Http\Controllers\SetupController, and `role:SUPERADMIN` on the
-     * route, which is the half that actually enforces it.
-     */
-    { key: 'setup', group: 'Overview', label: 'Setup', href: '/setup', icon: 'fa-solid fa-clipboard-check', permission: null, role: 'SUPERADMIN' },
     { key: 'dashboard', group: 'Overview', label: 'Dashboard', href: '/dashboard', icon: 'fa-solid fa-chart-line', permission: null },
     { key: 'track', group: 'Documents', label: 'Track Document', href: '/documents/track', icon: 'fa-solid fa-magnifying-glass-location', permission: null },
     { key: 'documents', group: 'Documents', label: 'Documents', href: '/documents', icon: 'fa-solid fa-folder', permission: 'documents.read' },
@@ -65,6 +55,15 @@ const MODULES = [
     { key: 'backups', group: 'Settings', label: 'Backups', href: '/backups', icon: 'fa-solid fa-database', permission: 'backups.read' },
     { key: 'cloud-backup', group: 'Settings', label: 'Cloud Backup', href: '/cloud-backup', icon: 'fa-brands fa-google-drive', permission: 'cloud-backup.read' },
     { key: 'roles', group: 'Settings', label: 'Roles and Permissions', href: '/roles', icon: 'fa-solid fa-user-shield', permission: 'roles.read' },
+    /*
+     * Setup is last, under Settings, and it is the one entry gated on a *role*
+     * rather than a permission — everything it reports is a fact about the
+     * server, and the remedy for each line is a shell, so there is nobody to
+     * grant it to who is not already SUPERADMIN. See
+     * App\Http\Controllers\SetupController, and `role:SUPERADMIN` on the route,
+     * which is the half that actually enforces it.
+     */
+    { key: 'setup', group: 'Settings', label: 'Setup', href: '/setup', icon: 'fa-solid fa-clipboard-check', permission: null, role: 'SUPERADMIN' },
     { key: 'account', group: 'Account', label: 'My Account', href: '/profile', icon: 'fa-solid fa-circle-user', permission: null },
 ];
 

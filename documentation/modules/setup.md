@@ -9,7 +9,7 @@ Whether this installation is actually ready to be used, asked of the installatio
 | Service | `App\Services\Setup\SetupInspector` |
 | Command | `php artisan setup:doctor [--all]` |
 | Page | `resources/js/pages/setup/index.js` |
-| Sidebar | `AdminShell.js` → `setup`, **above Dashboard**, filtered on `auth.role` |
+| Sidebar | `AdminShell.js` → `setup`, **last under Settings**, filtered on `auth.role` |
 | Tour | `resources/js/tutorials/setup.js` |
 | Tables | none — it writes nothing and reads no state of its own |
 

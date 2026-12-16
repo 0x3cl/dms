@@ -1,5 +1,5 @@
 /**
- * Readiness: the screen that answers the question before every other screen.
+ * Readiness: whether this installation is actually set up.
  *
  * Offered on `when` rather than on a permission, which is the only tour here
  * that is. Setup carries no `{module}.{action}` grant — its route is gated on
@@ -16,7 +16,7 @@ const setup = {
     key: 'setup',
     label: 'Check this installation is ready',
     hint: 'Storage link, daemons, backups',
-    module: 'Overview',
+    module: 'Settings',
     icon: 'fa-solid fa-clipboard-check',
     paths: ['/setup'],
     permission: null,

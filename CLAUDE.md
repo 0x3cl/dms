@@ -884,8 +884,8 @@ What was missing was the answer. A session dying behind an open tab met a page w
 ### A readiness screen asks the server, and is the one module gated on a role
 
 `App\Services\Setup\SetupInspector` answers one question — is this installation actually set up —
-and `/setup` sits **above the Dashboard**, because it is the question that comes before every other
-screen. `php artisan setup:doctor` asks the same inspector the same questions and exits non-zero on
+and `/setup` is the **last entry under Settings**, which is where the rest of what an installation
+is configured with already lives. `php artisan setup:doctor` asks the same inspector the same questions and exits non-zero on
 anything required, so a provisioning run can fail on the answer.
 
 **Everything on it is a fact about the server that no migration, seeder or test can put right**: a
