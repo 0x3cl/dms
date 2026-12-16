@@ -6,6 +6,7 @@ use App\Services\Setup\SetupInspector;
 use App\Support\Modules;
 use App\Support\Roles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -114,6 +115,49 @@ class SetupTest extends TestCase
         $this->assertFalse($realtime['required']);
         $this->assertTrue($inspector->healthy());
         $this->assertSame(0, $inspector->summary()['failed']);
+    }
+
+    /**
+     * A folder that is not there is reported as that folder, by name.
+     *
+     * This is the case the module was written after: a deployment whose
+     * `storage/` was owned by the wrong user reported a **spreadsheet
+     * preview** as "no in-browser preview", because the local adapter creates
+     * its root lazily, so `exists()` threw and the request 500d. Three screens
+     * between the cause and the symptom. A check saying "storage is not
+     * writable" would have been true and useless — what the person needs is
+     * the path to chown, so the path is asserted to be in the remedy.
+     */
+    public function test_a_missing_folder_is_named_in_the_remedy(): void
+    {
+        $missing = '/var/www/nowhere-'.uniqid().'/documents';
+        config(['filesystems.disks.documents.root' => $missing]);
+        Storage::forgetDisk('documents');
+
+        $inspector = app(SetupInspector::class);
+        $check = collect($inspector->flat())->firstWhere('key', 'dir_documents_root');
+
+        $this->assertFalse($check['ok']);
+        $this->assertTrue($check['required']);
+        $this->assertStringContainsString($missing, $check['detail']);
+        $this->assertFalse($inspector->healthy(), 'A missing upload folder is not a healthy install.');
+    }
+
+    /**
+     * The symlink is checked for where it points, not only for being there.
+     *
+     * A link left by an earlier deployment passes `is_link()` and resolves into
+     * a directory nothing writes to any more, so every uploaded file 404s while
+     * the check that was supposed to catch it reports green.
+     */
+    public function test_a_storage_link_pointing_elsewhere_is_a_failure(): void
+    {
+        config(['filesystems.disks.public.root' => sys_get_temp_dir().'/not-the-public-disk']);
+
+        $check = collect(app(SetupInspector::class)->flat())->firstWhere('key', 'storage_link');
+
+        $this->assertFalse($check['ok']);
+        $this->assertStringContainsString('storage:link', $check['detail']);
     }
 
     /** The same list from a shell, for a deploy script to fail on. */

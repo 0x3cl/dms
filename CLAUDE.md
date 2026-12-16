@@ -892,7 +892,11 @@ anything required, so a provisioning run can fail on the answer.
 symlink, a filesystem permission, a PHP extension, a daemon, a cron entry, an OAuth consent, a
 compiled bundle. That is the whole reason it is worth a screen, because they all fail in one shape —
 the application reports success and the thing does not work. Without `storage:link` every uploaded
-file and every QR label 404s while the register looks perfectly healthy; without GD every upload
+file and every QR label 404s while the register looks perfectly healthy; a `storage/` owned by the
+wrong user reports a **spreadsheet preview** as "no in-browser preview", because the local adapter
+creates its root lazily and the throw comes out of `exists()` three screens from the cause — which
+is why every required directory is its own check naming its absolute path and the `chown` to run,
+rather than one "storage is not writable" that is true and useless; without GD every upload
 throws while drawing its label; and without `reverb:start` the **first** preview of a file 500s and
 the second one works, because the activity row that fails to broadcast is written once per five
 minutes. That last one shipped, and it is what this module was built after.

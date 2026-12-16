@@ -227,45 +227,33 @@ class SetupInspector
     /** @return list<array{key: string, label: string, detail: string, ok: bool|null, required: bool}> */
     private function storage(): array
     {
-        $link = public_path('storage');
-        $linked = is_link($link) || is_dir($link);
-
         $extensions = [
             'gd' => 'QR labels are drawn with GD. `endroid/qr-code` is used precisely because these servers have GD and not Imagick.',
             'zip' => 'An uploaded archive is read entry by entry with ZipArchive, and a backup is written as one.',
             'fileinfo' => 'Every upload is checked against what its bytes actually are, not only its extension.',
         ];
 
-        $checks = [
-            [
-                'key' => 'storage_link',
-                'label' => 'Public storage link',
-                'ok' => $linked,
-                'required' => true,
-                'detail' => $linked
-                    ? 'public/storage is in place.'
-                    : 'Missing. Run `php artisan storage:link`. Without it uploaded files and QR labels 404 '
-                        .'while every page that lists them looks perfectly healthy.',
-            ],
-            [
-                'key' => 'documents_disk',
-                'label' => 'Document storage is writable',
-                'ok' => $this->diskWritable('documents'),
-                'required' => true,
-                'detail' => $this->diskWritable('documents')
-                    ? 'Uploaded bytes can be written and removed.'
-                    : 'The documents disk cannot be written to. Give the web server\'s user ownership of storage/ '
-                        .'(e.g. sudo chown -R www-data:www-data storage).',
-            ],
-            [
-                'key' => 'framework_storage',
-                'label' => 'Framework storage is writable',
-                'ok' => is_writable(storage_path('framework')) && is_writable(storage_path('logs')),
-                'required' => true,
-                'detail' => is_writable(storage_path('framework')) && is_writable(storage_path('logs'))
-                    ? 'Compiled views, sessions and logs can be written.'
-                    : 'storage/framework or storage/logs cannot be written to, so views, sessions and the log have nowhere to go.',
-            ],
+        $checks = array_merge($this->directories(), [$this->storageLink()]);
+
+        /*
+         * The disk is asked *as well as* its directory, and that is not the
+         * same question twice. A directory answers about this filesystem; a
+         * disk answers about whatever the disk is configured to be, which a
+         * deployment may point somewhere else entirely — and a faked disk in a
+         * test answers true rather than reporting the developer's own
+         * permissions, which is `BackupPrerequisites::writable()`'s own reason.
+         */
+        $writable = $this->diskWritable('documents');
+
+        $checks[] = [
+            'key' => 'documents_disk',
+            'label' => 'Document storage accepts a write',
+            'ok' => $writable,
+            'required' => true,
+            'detail' => $writable
+                ? 'A file can be written to the documents disk and removed again.'
+                : 'The documents disk refused a write. If the folder above exists and is writable, the disk is '
+                    .'configured to point somewhere else — check the `documents` disk in config/filesystems.php.',
         ];
 
         foreach ($extensions as $extension => $why) {
@@ -281,6 +269,130 @@ class SetupInspector
         }
 
         return $checks;
+    }
+
+    /**
+     * Every directory this application has to be able to write into, named.
+     *
+     * This is the check that should have existed first, and the one that made
+     * the case for the whole module. A deployment whose `storage/` was owned by
+     * the wrong user reported a *spreadsheet preview* as "no in-browser
+     * preview": the local adapter creates its root lazily, so
+     * `Storage::disk('documents')->exists()` threw `UnableToCreateDirectory`,
+     * the preview request 500d, and the page — which reads a refusal as a
+     * descriptor — blamed the file's format. Three screens between the cause
+     * and the symptom, and not one of them said the word "permission".
+     *
+     * So each directory is its own line, naming its **absolute path** and which
+     * of the three things is wrong: it is not there, it is not a directory, or
+     * it cannot be written to. "Storage is not writable" is true and useless;
+     * the person has to know which path to chown.
+     *
+     * The roots are read from the **disk configuration** rather than written
+     * out as `storage_path('app/private/documents')`, because a deployment is
+     * free to move them and a check that describes the default is a check about
+     * somebody else's server.
+     *
+     * @return list<array{key: string, label: string, detail: string, ok: bool|null, required: bool}>
+     */
+    private function directories(): array
+    {
+        $directories = [
+            ['documents_root', 'Uploaded documents folder', (string) config('filesystems.disks.documents.root'), true,
+                'Every uploaded file, version, thumbnail and QR label is written here. Nothing can be uploaded, '
+                .'downloaded or previewed without it.'],
+            ['public_root', 'Public disk folder', (string) config('filesystems.disks.public.root'), true,
+                'What `php artisan storage:link` points at.'],
+            ['framework_cache', 'Framework cache folder', storage_path('framework/cache'), true,
+                'Compiled configuration and the file cache store.'],
+            ['framework_sessions', 'Session folder', storage_path('framework/sessions'), true,
+                'Sessions are stored on disk, so nobody can sign in without it.'],
+            ['framework_views', 'Compiled views folder', storage_path('framework/views'), true,
+                'Every Blade template is compiled into here on first render.'],
+            ['logs', 'Log folder', storage_path('logs'), true,
+                'Where an error goes when there is one. Without it a failure leaves no trace at all.'],
+            ['bootstrap_cache', 'Bootstrap cache folder', base_path('bootstrap/cache'), true,
+                'Cached packages, routes and configuration.'],
+            /*
+             * Optional, and for the module's own reason: an office that has not
+             * set backups up is not a broken install, and the Backups page is
+             * where somebody who wants one is told what it needs.
+             */
+            ['backups_root', 'Backup archive folder', (string) config('filesystems.disks.backups.root'), false,
+                'Where database dumps and storage archives are written.'],
+        ];
+
+        $checks = [];
+
+        foreach ($directories as [$key, $label, $path, $required, $why]) {
+            $checks[] = [
+                'key' => 'dir_'.$key,
+                'label' => $label,
+                'ok' => $path !== '' && is_dir($path) && is_writable($path),
+                'required' => $required,
+                'detail' => match (true) {
+                    $path === '' => 'No path is configured for it.',
+                    ! file_exists($path) => $why.' It does not exist: `sudo mkdir -p '.$path
+                        .' && sudo chown -R www-data:www-data '.$this->ownable($path).'`.',
+                    ! is_dir($path) => $why.' '.$path.' exists and is not a directory.',
+                    ! is_writable($path) => $why.' '.$path.' is not writable by '.$this->runningAs()
+                        .': `sudo chown -R www-data:www-data '.$this->ownable($path).' && sudo chmod -R 775 '
+                        .$this->ownable($path).'` (name the user PHP actually runs as).',
+                    default => $path,
+                },
+            ];
+        }
+
+        return $checks;
+    }
+
+    /**
+     * The public symlink, which is a different question from the folder it
+     * points at — and is checked for where it points, not only for being there.
+     *
+     * A link left behind by a previous deployment is the case that matters: it
+     * is present, so a check asking `is_link()` passes, and every uploaded file
+     * still 404s because it resolves into a directory that is no longer the
+     * one being written to.
+     *
+     * @return array{key: string, label: string, detail: string, ok: bool|null, required: bool}
+     */
+    private function storageLink(): array
+    {
+        $link = public_path('storage');
+        $target = (string) config('filesystems.disks.public.root');
+        $resolved = is_link($link) ? (realpath(readlink($link)) ?: readlink($link)) : (is_dir($link) ? realpath($link) : null);
+        $points = $resolved !== null && $resolved === (realpath($target) ?: $target);
+
+        return [
+            'key' => 'storage_link',
+            'label' => 'Public storage link',
+            'ok' => $resolved !== null && $points,
+            'required' => true,
+            'detail' => match (true) {
+                $resolved === null => 'public/storage is missing. Run `php artisan storage:link`. Without it, uploaded '
+                    .'files and QR labels 404 while every page that lists them looks perfectly healthy.',
+                ! $points => 'public/storage points at '.$resolved.', which is not the public disk ('.$target.'). '
+                    .'Remove it and run `php artisan storage:link` again.',
+                default => 'In place, pointing at '.$target.'.',
+            },
+        ];
+    }
+
+    /** The deepest part of a path worth handing to `chown -R`. */
+    private function ownable(string $path): string
+    {
+        return str_starts_with($path, storage_path()) ? storage_path() : $path;
+    }
+
+    /** Who this process is, so a permission failure names somebody. */
+    private function runningAs(): string
+    {
+        $user = function_exists('posix_geteuid') && function_exists('posix_getpwuid')
+            ? (posix_getpwuid(posix_geteuid())['name'] ?? null)
+            : null;
+
+        return $user !== null ? 'the user PHP runs as ('.$user.')' : 'the user PHP runs as';
     }
 
     /** @return list<array{key: string, label: string, detail: string, ok: bool|null, required: bool}> */

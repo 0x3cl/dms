@@ -62,7 +62,7 @@ screen stops being read.
 | Group | Checks |
 | --- | --- |
 | Application | `APP_KEY`; `APP_URL` reachable (required only in production); debug off in production |
-| Storage and PHP | `public/storage` link; the `documents` disk is writable; `storage/framework` and `storage/logs`; the `gd`, `zip` and `fileinfo` extensions |
+| Storage and PHP | **one check per required directory** — the documents and public disk roots, `storage/framework/{cache,sessions,views}`, `storage/logs`, `bootstrap/cache`, and the backup root (optional) — the `public/storage` link **and where it points**, a write probe on the `documents` disk, and the `gd`, `zip` and `fileinfo` extensions |
 | Database | connection; pending migrations; document types; the SUPERADMIN role; an upload policy row (optional) |
 | Realtime | Reverb configured; Reverb answering on its port — both optional |
 | Backups | `BackupPrerequisites::all()` verbatim, plus the Drive account — all optional |
@@ -72,6 +72,31 @@ screen stops being read.
 two screens come to disagree about one server. Its four checks are required on the Backups page and
 optional here, which is the audience rule — an office that has not set backups up is not a broken
 install, and the Backups page is where somebody who wants one is told what it needs.
+
+## The directories are one check each, named by path
+
+This is the check the module was written after. A deployment whose `storage/` was owned by the
+wrong user reported a **spreadsheet preview** as "no in-browser preview": the local adapter creates
+its root lazily, so `Storage::disk('documents')->exists()` threw `UnableToCreateDirectory`, the
+preview request 500d, and the page — which reads a refusal as a descriptor — blamed the file's
+format. Three screens between the cause and the symptom, and not one of them said "permission".
+
+So each directory is its own line carrying its **absolute path**, and the detail says which of the
+three things is wrong — it is not there, it is not a directory, or it cannot be written to — with
+the `mkdir`/`chown` to run. "Storage is not writable" is true and useless: the person has to know
+which path to chown, and `SetupTest` asserts the path is in the remedy rather than asserting the
+wording.
+
+Two deliberate details. The roots come from the **disk configuration**, never from
+`storage_path('app/private/documents')` written out again, because a deployment is free to move
+them and a check describing the default is a check about somebody else's server. And the disk is
+probed *as well as* its directory: a directory answers about this filesystem, a disk answers about
+whatever it is configured to be, so the two failing together means a permission and the second
+failing alone means the disk points somewhere else.
+
+> **Trap.** `public/storage` is checked for **where it points**, not only for existing. A link left
+> by an earlier deployment passes `is_link()` and resolves into a directory nothing writes to any
+> more — so every uploaded file 404s while the check meant to catch it reports green.
 
 ## It only ever reads
 
