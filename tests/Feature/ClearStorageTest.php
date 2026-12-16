@@ -95,6 +95,42 @@ class ClearStorageTest extends TestCase
         Storage::disk('local')->assertExists('avatars/seed.svg');
     }
 
+    public function test_it_takes_a_store_left_in_an_earlier_layout(): void
+    {
+        /*
+         * The two-character hash shard the path scheme used before the dated
+         * layout. No constant names it any more, which is exactly why the
+         * sweep is the whole disk: a deployment found mid-change had 211 of
+         * these, and a clear that only knew today's sections would have
+         * reported success and left the entire old store behind.
+         */
+        Storage::disk(FileStorage::DISK)->put('03/9JhLnp0YmLo6CXXhHC7lPdw1jv.xlsx', 'old');
+        Storage::disk(FileStorage::DISK)->put('qrcodes/EXCEL-20261216-0001.png', 'older');
+
+        $this->artisan('storage:clear', ['--apply' => true, '--force' => true])
+            ->assertExitCode(0);
+
+        Storage::disk(FileStorage::DISK)->assertMissing('03/9JhLnp0YmLo6CXXhHC7lPdw1jv.xlsx');
+        Storage::disk(FileStorage::DISK)->assertMissing('qrcodes/EXCEL-20261216-0001.png');
+    }
+
+    public function test_it_sweeps_only_the_face_cache_on_the_local_disk(): void
+    {
+        /*
+         * `local` is rooted at `storage/app`, which contains both upload
+         * stores and the framework's own trees. Sweeping it whole would take
+         * all of them, so it is the one target named by directory.
+         */
+        Storage::disk('local')->put('avatars/seed.svg', '<svg/>');
+        Storage::disk('local')->put('private/keep.txt', 'not ours to clear');
+
+        $this->artisan('storage:clear', ['--apply' => true, '--force' => true])
+            ->assertExitCode(0);
+
+        Storage::disk('local')->assertMissing('avatars/seed.svg');
+        Storage::disk('local')->assertExists('private/keep.txt');
+    }
+
     public function test_it_never_reaches_the_backup_archives(): void
     {
         Storage::fake('backups');

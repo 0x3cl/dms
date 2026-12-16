@@ -5,9 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Document;
 use App\Models\File;
 use App\Models\FileVersion;
-use App\Services\Files\FilePathFactory;
 use App\Services\Files\FileStorage;
-use App\Services\ProfileImageService;
 use Illuminate\Console\Command;
 use Illuminate\Console\ConfirmableTrait;
 use Illuminate\Support\Facades\Schema;
@@ -48,15 +46,40 @@ use Illuminate\Support\Facades\Storage;
  * one behind would make "cleared" false in a way nobody discovers until a
  * face or a photo resolves for an account that no longer exists:
  *
- * - the `documents` disk — tracked bytes, versions, thumbnails and labels,
- *   under the sections `FilePathFactory` owns, plus the pre-`files:reorganize`
- *   `labels/` directory, which a store that has not been migrated still uses;
- * - the `public` disk — uploaded profile photos, keyed on `users.profile_image`;
+ * - the `documents` disk, **whole** — tracked bytes, versions, thumbnails
+ *   and labels;
+ * - the `public` disk, **whole** — uploaded profile photos, keyed on
+ *   `users.profile_image`;
  * - the `local` disk's `avatars/` — the generated face cache, which is the one
  *   store here that is pure derived data: it is a rendering of a seed, so
  *   clearing it costs one fetch per face and never loses anything. It is
  *   included by default for that reason, and `--keep-avatars` is there for
  *   the case where the database survived and only the uploads are going.
+ *
+ * **The first two are swept whole rather than section by section, and that
+ * is a correction rather than a widening.** They were named directories —
+ * `FilePathFactory`'s `files/` and `tmp/`, the pre-reorganize `labels/`,
+ * `profile-images/` — which quietly meant "every directory this version of
+ * the application knows how to write". A real store holds more than that: a
+ * deployment found mid-change had 211 directories of the **two-character hash
+ * shard** the path scheme used before the dated layout, none of which any
+ * constant here names, so a clear would have reported success and left the
+ * entire old store on disk. A layout that has been superseded once will be
+ * superseded again, and a sweep that has to be taught each new directory is
+ * one that is wrong every time somebody forgets. These two disks have exactly
+ * one purpose each and nothing else writes to them, so what is on them *is*
+ * the store, whatever it is called.
+ *
+ * The root itself is left in place and only its contents go, because
+ * `storage/app/public` is the target of the `storage:link` symlink —
+ * removing the directory would break a link that `php artisan storage:link`
+ * then has to be run again to repair, for no gain.
+ *
+ * **`local` is the exception and must stay a named directory.** That disk is
+ * rooted at `storage/app`, which *contains* both of the others plus the
+ * framework's own trees; sweeping it whole would take the private store, the
+ * public store and anything else living there. Only `avatars/` is ours to
+ * clear.
  *
  * **Backups are deliberately not in that list.** They are on their own disk
  * outside both upload roots, which is the whole reason they were put there —
@@ -107,11 +130,14 @@ class ClearStorage extends Command
 
         $this->info($apply ? 'Clearing the stores.' : 'Clearing the stores (dry run).');
 
+        /*
+         * A null directory means the whole disk: everything under its root,
+         * whatever it is called. See the class docblock for why the two
+         * upload disks are swept that way and `local` is not.
+         */
         $targets = [
-            [FileStorage::DISK, FilePathFactory::FILES, 'tracked bytes, versions, thumbnails and labels'],
-            [FileStorage::DISK, FilePathFactory::TMP, 'scratch'],
-            [FileStorage::DISK, FilePathFactory::LEGACY_LABELS, 'labels, pre-reorganize'],
-            ['public', ProfileImageService::DIRECTORY, 'uploaded profile photos'],
+            [FileStorage::DISK, null, 'tracked bytes, versions, thumbnails and labels'],
+            ['public', null, 'uploaded profile photos'],
         ];
 
         if (! $this->option('keep-avatars')) {
@@ -124,11 +150,11 @@ class ClearStorage extends Command
         foreach ($targets as [$diskName, $directory, $what]) {
             $disk = Storage::disk($diskName);
 
-            if (! $disk->directoryExists($directory)) {
+            if ($directory !== null && ! $disk->directoryExists($directory)) {
                 continue;
             }
 
-            $found = $disk->allFiles($directory);
+            $found = $directory === null ? $disk->allFiles() : $disk->allFiles($directory);
 
             if ($found === []) {
                 continue;
@@ -147,14 +173,27 @@ class ClearStorage extends Command
 
             $this->line(sprintf(
                 '  %s: %d file(s), %s — %s',
-                "{$diskName}:{$directory}",
+                $directory === null ? "{$diskName} (whole disk)" : "{$diskName}:{$directory}",
                 count($found),
                 $this->readable($size),
                 $what,
             ));
 
             if ($apply) {
-                $disk->deleteDirectory($directory);
+                if ($directory === null) {
+                    /*
+                     * The contents, not the root: see the docblock on the
+                     * `storage:link` symlink. Directories first, so the
+                     * file sweep after it has only loose entries left.
+                     */
+                    foreach ($disk->directories() as $child) {
+                        $disk->deleteDirectory($child);
+                    }
+
+                    $disk->delete($disk->files());
+                } else {
+                    $disk->deleteDirectory($directory);
+                }
             }
         }
 
