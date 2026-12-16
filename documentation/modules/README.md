@@ -7,6 +7,7 @@ One doc per module, describing its purpose, key files, data flow and traps. Read
 | Documents | [documents.md](documents.md) | Upload, tracking codes, QR labels, visibility, the audit trail, download logs |
 | Document types | [document-types.md](document-types.md) | The filing vocabulary: types, their code prefixes, and the groups that arrange them |
 | Access requests | [access-requests.md](access-requests.md) | Asking the uploader to be let into a document, and answering |
+| Setup | [setup.md](setup.md) | Whether this installation is ready: storage link, extensions, daemons, cron, off-site account |
 | Dashboard | [dashboard.md](dashboard.md) | The signed-in summary and quick actions |
 | Directory | [directory.md](directory.md) | User accounts, divisions, sections |
 | Account | [account.md](account.md) | Profile, password, account deletion, theme |

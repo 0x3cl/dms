@@ -23,10 +23,12 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicTrackingController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SectionController;
+use App\Http\Controllers\SetupController;
 use App\Http\Controllers\ShareController;
 use App\Http\Controllers\ShareLinkController;
 use App\Http\Controllers\UploadSettingController;
 use App\Http\Controllers\UserController;
+use App\Support\Roles;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -142,6 +144,18 @@ Route::get('/avatars/face.svg', [AvatarController::class, 'show'])
 
 // Authenticated
 Route::middleware(['auth'])->group(function () {
+    /*
+     * Readiness, and it is gated on the role rather than on a permission.
+     *
+     * Everything the page reports is a fact about the server that no migration
+     * or seeder can put right, and the remedy for every line of it is a shell
+     * — so there is nobody to grant it to who is not already SUPERADMIN. See
+     * App\Http\Controllers\SetupController for why that is deliberately not a
+     * `{module}.{action}` checkbox.
+     */
+    Route::middleware('role:'.Roles::SUPERADMIN)
+        ->get('/setup', [SetupController::class, 'index'])->name('setup.index');
+
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     /*

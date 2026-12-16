@@ -7,6 +7,7 @@ use App\Events\BackupRunProgressed;
 use App\Models\ActivityLog;
 use App\Models\BackupRun;
 use App\Models\User;
+use App\Support\Realtime;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Spatie\Permission\Models\Permission;
@@ -28,14 +29,13 @@ use Throwable;
  *   perfectly good archive as a failure, because the only exception the caller
  *   saw came from telling somebody about it.
  *
- * `ActivityLog::record()` has the same shape — it dispatches
- * `ActivityTrailUpdated`, also `ShouldBroadcastNow`, with no guard of its own.
- * That is right for every other caller, which is inside an HTTP request where
- * the throw is visible and arguably wanted; it is wrong here. Guarding it at
- * this seam rather than in the model is deliberate, and narrow: a global guard
- * is probably the better eventual answer, and it would change the behaviour of
- * every writer in the application, which is not a change to make inside a
- * backup feature.
+ * The guard that does that is no longer here. It was local to this trait, on
+ * the reasoning that a throw inside an HTTP request is visible and arguably
+ * wanted while one inside a job is not — and that was wrong in the same way
+ * twice: the first preview of a file 500s with no daemon running, and a
+ * structural file operation rolls its own transaction back over a progress bar
+ * nobody was watching. {@see \App\Support\Realtime} is the global guard this
+ * file predicted, and `announce()` is now one call to it.
  *
  * So: both log and swallow, and the job carries on.
  */
@@ -49,16 +49,7 @@ trait AnnouncesBackupRun
      */
     protected function announce(BackupRun $run): void
     {
-        try {
-            BackupRunProgressed::dispatch($run);
-        } catch (Throwable $exception) {
-            Log::warning('A backup\'s progress could not be broadcast.', [
-                'backup_run_id' => $run->id,
-                'status' => $run->status,
-                'exception' => $exception::class,
-                'message' => $exception->getMessage(),
-            ]);
-        }
+        Realtime::announce(new BackupRunProgressed($run));
     }
 
     /**

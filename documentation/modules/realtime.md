@@ -90,6 +90,12 @@ A document's travel history is exactly as sensitive as the document: a log listi
 
 `echo.js` builds no connection when `VITE_REVERB_APP_KEY` is absent, and `listen()` hands back a no-op unsubscribe, so every page still works from its Inertia props on a deployment with no websocket — a dashboard that breaks because a daemon is not running is worse than one that simply does not live-update. A misconfigured host is caught and treated the same way. `phpunit.xml` sets `BROADCAST_CONNECTION=null`, so the suite needs no server.
 
+The server half fails soft through `App\Support\Realtime::announce()`, which every dispatch goes through: it logs a warning and carries on. Every event here is `ShouldBroadcastNow`, so the dispatch is synchronous inside the writer, and with no daemon running a bare `event()` throws a `BroadcastException` out of the middle of whatever was being recorded.
+
+> **Trap.** That is the shape of defect this costs, and it names the wrong thing twice. The **first** `/files/preview` for a file wrote its `previewed` row, threw while announcing it and 500d — and the page, which reads a refusal as a descriptor, said "no in-browser preview". A reload then worked, because `FileEventRecorder::recordOnce()`'s five-minute window suppressed the row and therefore the broadcast: the bug read as a preview that only appears after a refresh. Inside `FileManager` the same throw rolls a move, a copy or a restore back after it had succeeded.
+
+The guard is one seam rather than a `try` per writer. `App\Jobs\Concerns\AnnouncesBackupRun` held the only local copy — guarded there because a throw before `mysqldump` marked a run failed with a websocket error — and now calls the shared one.
+
 > **Trap.** `REVERB_APP_SECRET` must never gain a `VITE_` twin. Anything prefixed that way is compiled into the browser bundle and served to every visitor. Only the key, host, port and scheme are exposed.
 
 ## Running it

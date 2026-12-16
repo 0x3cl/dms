@@ -2,7 +2,7 @@
 
 In-app walkthroughs on [driver.js](https://driverjs.com/), with the DOST-PTRI mascot standing beside the popover. A lightbulb beside the notification bell opens the menu.
 
-**There is no backend.** No routes, no tables, no permission of its own. A tour is a list of steps in a file, and the menu filters them against the shared `auth.permissions` prop so nobody is offered a walkthrough of a page they cannot open.
+**There is no backend.** No routes, no tables, no permission of its own. A tour is a list of steps in a file, and the menu filters them against the shared `auth.permissions` prop so nobody is offered a walkthrough of a page they cannot open. A tour may instead carry `when(auth)`, which is how the Setup tour is offered to SUPERADMIN alone: that screen is gated on the role and has no permission to filter by, so the alternative would be inventing one purely to hide a tour with.
 
 ## Ported, deliberately leaner
 
@@ -19,6 +19,7 @@ Porting that machinery would have been dead code pretending to be capability, wh
 | Tour | Offered to | Covers |
 | --- | --- | --- |
 | Find your way around | everyone | the sidebar and its groups, the module search, the dashboard's quick actions and tiles, the bell, access requests, the lightbulb, the connection lamp, the account menu |
+| Check this installation is ready | SUPERADMIN (`when`, not a permission) | what the Setup screen reports, the three states, required against optional, that nothing is cached |
 | Your account, face and theme | everyone | the three tabs, the avatar, signing in with either identifier, the theme, what closing it means |
 | Upload and track a document | `documents.create` | the form, types and code prefixes, **Save to**, the three levels, optional tagging, comments, stamping, the printed label as a credential |
 | Work with the register | `documents.read` | the four tabs and their badges, searching by title/code/filename, the filter dialog, the shareable URL, withdrawing and restoring |
@@ -98,6 +99,7 @@ Steps point at `data-tour="…"` attributes.
 | --- | --- |
 | `sidebar`, `open-sidebar`, `module-search`, `content`, `notifications`, `tutorials`, `account`, `theme-toggle` | `AdminShell.js` |
 | `realtime-lamp` | `AppNavbar.js` |
+| `setup-summary`, `setup-group`, `setup-recheck` | `pages/setup/index.js` |
 | `access-requests` | `AccessRequestsMenu.js` |
 | `index-search`, `index-entries`, `index-filters`, `add-button` | `IndexControls.js` |
 | `pagination` | `Pagination.js` |

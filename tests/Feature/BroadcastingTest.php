@@ -10,8 +10,11 @@ use App\Models\ActivityLog;
 use App\Models\Document;
 use App\Models\DocumentLog;
 use App\Models\User;
+use Illuminate\Broadcasting\BroadcastException;
+use Illuminate\Contracts\Broadcasting\Broadcaster;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
@@ -43,6 +46,68 @@ class BroadcastingTest extends TestCase
             fn (DocumentTrailUpdated $event): bool => $event->documentId === $document->id
                 && $event->logId === $log->id,
         );
+    }
+
+    /**
+     * A websocket that is not there is not a failure of the thing recorded.
+     *
+     * Every live event here is `ShouldBroadcastNow`, so the dispatch happens
+     * synchronously inside the writer — and with no Reverb running it throws a
+     * `BroadcastException` out of the middle of whatever was being recorded.
+     * That shipped as a broken preview: the first `/files/preview` for a file
+     * wrote its `previewed` row, threw while announcing it, and 500d, so the
+     * page said "no in-browser preview" until a reload — at which point
+     * `recordOnce()`'s five-minute window suppressed the row, and therefore the
+     * broadcast, and the preview appeared. Inside `FileManager` it is worse:
+     * the throw rolls back a move or a restore that had already succeeded.
+     *
+     * So both halves are asserted at once — the row is written and nothing is
+     * thrown — against a broadcaster that fails the way an absent daemon does.
+     */
+    public function test_a_failing_broadcast_does_not_fail_the_row_it_was_about(): void
+    {
+        $this->breakBroadcasting();
+
+        $user = User::factory()->create();
+        $document = Document::factory()->create(['user_id' => $user->id]);
+
+        $activity = ActivityLog::record($user, ActivityAction::Uploaded);
+        $trail = DocumentLog::record($document, DocumentAction::Reviewed, $user);
+
+        $this->assertDatabaseHas('activity_logs', ['id' => $activity->id]);
+        $this->assertDatabaseHas('document_logs', ['id' => $trail->id]);
+    }
+
+    /**
+     * Point broadcasting at a connection that throws, as a down Reverb does.
+     */
+    private function breakBroadcasting(): void
+    {
+        Broadcast::extend('throwing', fn (): Broadcaster => new class implements Broadcaster
+        {
+            /** @param array<string, mixed> $payload */
+            public function broadcast(array $channels, $event, array $payload = []): void
+            {
+                throw new BroadcastException('No connection to the websocket server.');
+            }
+
+            /** @return mixed */
+            public function auth($request)
+            {
+                return null;
+            }
+
+            /** @return mixed */
+            public function validAuthenticationResponse($request, $result)
+            {
+                return null;
+            }
+        });
+
+        config([
+            'broadcasting.default' => 'throwing',
+            'broadcasting.connections.throwing' => ['driver' => 'throwing'],
+        ]);
     }
 
     public function test_recording_an_activity_row_announces_it(): void

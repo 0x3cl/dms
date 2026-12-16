@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ActivityAction;
 use App\Events\ActivityTrailUpdated;
+use App\Support\Realtime;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -97,7 +98,7 @@ class ActivityLog extends Model
          * only — what a given viewer may see depends on their filters as well
          * as their permission, and only the controller knows both.
          */
-        event(ActivityTrailUpdated::from($row));
+        Realtime::announce(ActivityTrailUpdated::from($row));
 
         return $row;
     }

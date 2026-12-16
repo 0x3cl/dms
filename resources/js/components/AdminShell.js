@@ -15,7 +15,10 @@ import useCloseOnTutorial from '../composables/useCloseOnTutorial';
  * content slot.
  *
  * The module list is filtered against the shared `auth.permissions` prop, and
- * every entry below names the permission it needs. An entry with
+ * every entry below names the permission it needs. One entry names a `role`
+ * instead — Setup, whose route carries `role:SUPERADMIN` rather than a
+ * `{module}.{action}` gate, because what it reports is the state of the server
+ * and not something an administrator hands out. An entry with
  * `permission: null` is one whose route is genuinely open to any authenticated
  * user — the dashboard, the account page — or deliberately public, like the QR
  * scanner and track-by-code, which must resolve for a signed-out reader of a
@@ -36,6 +39,16 @@ import useCloseOnTutorial from '../composables/useCloseOnTutorial';
  * either moved into the page that absorbed it or stayed as a redirect.
  */
 const MODULES = [
+    /*
+     * Setup sits above the Dashboard because it answers the question that comes
+     * before every other screen: is this installation actually working. It is
+     * the one entry gated on a *role* rather than a permission — everything it
+     * reports is a fact about the server, and the remedy for each line is a
+     * shell, so there is nobody to grant it to who is not already SUPERADMIN.
+     * See App\Http\Controllers\SetupController, and `role:SUPERADMIN` on the
+     * route, which is the half that actually enforces it.
+     */
+    { key: 'setup', group: 'Overview', label: 'Setup', href: '/setup', icon: 'fa-solid fa-clipboard-check', permission: null, role: 'SUPERADMIN' },
     { key: 'dashboard', group: 'Overview', label: 'Dashboard', href: '/dashboard', icon: 'fa-solid fa-chart-line', permission: null },
     { key: 'track', group: 'Documents', label: 'Track Document', href: '/documents/track', icon: 'fa-solid fa-magnifying-glass-location', permission: null },
     { key: 'documents', group: 'Documents', label: 'Documents', href: '/documents', icon: 'fa-solid fa-folder', permission: 'documents.read' },
@@ -226,8 +239,10 @@ export default defineComponent({
         const visibleModules = computed(() => {
             const permissions = page.props.auth?.permissions ?? [];
 
-            return MODULES.filter((module) => module.permission === null
-                || permissions.includes(module.permission));
+            const role = page.props.auth?.role ?? null;
+
+            return MODULES.filter((module) => (module.role === undefined || module.role === role)
+                && (module.permission === null || permissions.includes(module.permission)));
         });
 
         // Jumping straight to a module by name.

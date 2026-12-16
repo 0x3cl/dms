@@ -28,7 +28,7 @@ vendor/bin/pint                    # format PHP after edits
 
 ### The commands this application adds
 
-Ten, and each exists because the thing it does cannot be a controller: it has to be runnable from a shell on a deployment, against the whole store, with no session and no request.
+Eleven, and each exists because the thing it does cannot be a controller: it has to be runnable from a shell on a deployment, against the whole store, with no session and no request.
 
 ```bash
 # Fill an empty register. Development only — real bytes through the real
@@ -74,11 +74,16 @@ php artisan backups:prune --days=30
 #   --days=N            override the saved retention window
 #   --dry-run           report without removing
 php artisan backups:doctor          # is there a dump program, a worker, a writable folder
+
+# Is this installation set up at all? Non-zero when something required is
+# missing, so a deploy script can fail on the answer.
+php artisan setup:doctor
+php artisan setup:doctor --all      # report the optional checks too
 ```
 
 `documents:repair-stamps` is the seventh and it is the other half of a defect, not a feature: `withRelationship()` appended to `</Relationships>`, and a `.docx` with no images, hyperlinks or headers writes a **self-closing** `<Relationships/>` root — so on exactly those documents the cover block and the symbol were written and the line making `r:embed` resolvable was not. Word calls that unreadable content and a browser renderer draws a broken image where the tracking code should be, while the row claimed the bytes carried their code. Fixing the writer does nothing for what is already filed, which is what people are looking at. It is a **repair and not a re-stamp**: re-stamping redraws the cover from the document's *current* title and classification, so one reclassified since would come back saying something the printed copy does not — the block already there is the block `add()` wrote, and all it lacks is the pointer. It sweeps superseded versions too, because a version is what a reader who downloaded it on Monday is holding, and it answers null for everything else, which is what makes it safe to run over a whole store.
 
-Four of them take `--dry-run` and `files:reorganize` and `documents:repair-stamps` invert it to `--apply`, which is the same rule read from the other end: a command that moves or unlinks other people's bytes must say what it would do before it does it, and the safe answer is the default. `brand:icons` and `create-document` have no such flag because neither touches anything a person filed — one rewrites generated art, the other only adds rows, and `create-document` asks `ConfirmableTrait` before running outside local instead; `backups:doctor` and `backups:run-scheduled` have none because the first only reads and the second only adds rows.
+Four of them take `--dry-run` and `files:reorganize` and `documents:repair-stamps` invert it to `--apply`, which is the same rule read from the other end: a command that moves or unlinks other people's bytes must say what it would do before it does it, and the safe answer is the default. `setup:doctor` has none for the same reason `backups:doctor` has none — it only reads. `brand:icons` and `create-document` have no such flag because neither touches anything a person filed — one rewrites generated art, the other only adds rows, and `create-document` asks `ConfirmableTrait` before running outside local instead; `backups:doctor` and `backups:run-scheduled` have none because the first only reads and the second only adds rows.
 
 **The last three are the first scheduled work this application has, and they bring an operational requirement with them.** Backups need a supervised `queue:work` *and* a `schedule:run` cron, which nothing here needed before — see `documentation/modules/backups.md` → Operations. The page says which of the three prerequisites is missing rather than leaving a run stuck at 0%, and `backups:doctor` asks the same three questions from a shell so a deploy script can fail on the answer.
 
@@ -876,6 +881,52 @@ What was missing was the answer. A session dying behind an open tab met a page w
 
 `SESSION_EXPIRE_ON_CLOSE` is deliberately left off. It sounds adjacent and answers a different question — it ends the session when the browser closes — and on a machine where people close tabs all day it reads as random logouts.
 
+### A readiness screen asks the server, and is the one module gated on a role
+
+`App\Services\Setup\SetupInspector` answers one question — is this installation actually set up —
+and `/setup` sits **above the Dashboard**, because it is the question that comes before every other
+screen. `php artisan setup:doctor` asks the same inspector the same questions and exits non-zero on
+anything required, so a provisioning run can fail on the answer.
+
+**Everything on it is a fact about the server that no migration, seeder or test can put right**: a
+symlink, a filesystem permission, a PHP extension, a daemon, a cron entry, an OAuth consent, a
+compiled bundle. That is the whole reason it is worth a screen, because they all fail in one shape —
+the application reports success and the thing does not work. Without `storage:link` every uploaded
+file and every QR label 404s while the register looks perfectly healthy; without GD every upload
+throws while drawing its label; and without `reverb:start` the **first** preview of a file 500s and
+the second one works, because the activity row that fails to broadcast is written once per five
+minutes. That last one shipped, and it is what this module was built after.
+
+**It is gated on the role rather than on a permission, which is the narrower answer and not the
+lazier one.** There is deliberately no `setup.*` in `App\Support\Modules`, and `SetupTest` asserts
+that as a property. The remedy for every line on the page is a shell on the server, so there is
+nobody to grant it to who is not already SUPERADMIN — a permission would be a checkbox on the roles
+screen handing somebody a diagnosis of a machine they cannot reach, and that registry holds only
+permissions that gate something an administrator would really vary. It is the one sidebar entry
+naming a `role`, and the route carries `role:SUPERADMIN`, which is the half that enforces it: both
+halves land together, as everywhere else here.
+
+**Three states and two kinds of check, and they are different axes.** `ok` is `true`, `false` or
+`null` — `BackupPrerequisites`' vocabulary and its reason, that a worker reports itself through the
+cache and an install on the array store can only answer "nothing has reported". `required` is the
+other axis: Google Drive is not a defect when nobody has connected it, and a local `APP_URL` is
+right on a laptop and wrong on a deployment, so optional checks are excluded from `healthy()` and
+drawn amber. Conflating the two makes a green screen impossible on any install that does not use
+every feature, which is the point at which a readiness screen stops being read. The *server* marks
+each check, because a page applying that rule is a page that can quietly stop reporting one.
+
+`BackupPrerequisites::all()` is reused verbatim rather than restated — a second answer to "is there
+a dump tool" is how two screens come to disagree about one server — and its four checks are
+required on the Backups page and optional here, which is the audience rule rather than an
+inconsistency. `backups:doctor` survives beside `setup:doctor` for the same reason: a deploy that
+only takes backups should not have to read the whole list.
+
+**And it only ever reads.** No check repairs anything or shells out; the one write is a probe
+directory removed immediately, which is the only honest way to ask whether a disk is writable.
+Nothing is cached and there is no "last run", so re-running the checks is a reload — a readiness
+page that changes what it describes is one nobody can trust twice. See
+`documentation/modules/setup.md`.
+
 ### Access is role-based, and both halves land together
 
 Permissions are named `{module}.{action}` and the whole vocabulary lives in one place, `App\Support\Modules` — the registry the roles screen, the seeder, the route middleware and the sidebar are all built from. It holds only what actually gates something: a permission that gates nothing is a checkbox granting the administrator nothing, and a name someone will later gate a route on believing it was already assignable.
@@ -943,7 +994,7 @@ The events are dispatched from `DocumentLog::record()` and `ActivityLog::record(
 
 See `documentation/modules/realtime.md`.
 
-The whole thing fails soft. `resources/js/echo.js` builds no connection without `VITE_REVERB_APP_KEY` and `listen()` hands back a no-op unsubscribe, so every page still works from its Inertia props on a deployment with no websocket.
+The whole thing fails soft, **on both sides**. `resources/js/echo.js` builds no connection without `VITE_REVERB_APP_KEY` and `listen()` hands back a no-op unsubscribe, so every page still works from its Inertia props on a deployment with no websocket. And every dispatch goes through `App\Support\Realtime::announce()`, which logs a warning and carries on, because `ShouldBroadcastNow` means the dispatch happens synchronously inside the writer and a missing daemon therefore throws out of the middle of whatever was being recorded. That shipped twice as something else's defect: the **first** `/files/preview` for a file wrote its `previewed` row, threw while announcing it and 500d — so the page, which reads a refusal as a descriptor, said "no in-browser preview" until a reload, at which point `recordOnce()`'s five-minute window suppressed the row and therefore the broadcast and the preview appeared; and inside `FileManager`'s transaction the same throw rolls back a move or a restore that had already succeeded. The guard is one seam rather than a `try` per writer, which is how one writer ends up without one — `App\Jobs\Concerns\AnnouncesBackupRun` had the only local copy and now calls it. A screen that loses its live updates is a screen; a trail write or a file operation lost to a progress bar nobody was watching is not.
 
 **Whether it is connected is on screen**, as the colour of the DocTrack wordmark in `AppNavbar`: green when the socket is up, amber while it is being opened, red once an attempt has failed, white where no key is configured. Amber is a correction rather than an ornament — the socket cannot begin opening until the page's modules have run, so folding "connecting" into "down" reported a fault for the whole of every page load, and a lamp that cries wolf on each refresh is one nobody reads when the daemon really is down; `unavailable`, `failed` and `disconnected` stay red, because those are the states where an attempt actually ended. The configured-but-absent state is why `echo.js` exports `connection` rather than the page reading `realtime()` — the latter answers "was an Echo built", which is a question about configuration, and the ordinary failure is a key in the bundle with no `reverb:start` behind it. Reporting configuration as if it were a connection is the one thing a status lamp must not do; so is painting an optional feature's absence as a fault, which is why "not configured" is neither colour. `REVERB_APP_SECRET` must never gain a `VITE_` twin — anything prefixed that way is compiled into the bundle.
 

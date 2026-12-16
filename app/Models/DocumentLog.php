@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\DocumentAction;
 use App\Events\DocumentTrailUpdated;
+use App\Support\Realtime;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -126,7 +127,7 @@ class DocumentLog extends Model
          * add a row without the page hearing about it. A signal only — see
          * App\Events\DocumentTrailUpdated for why the row itself is not sent.
          */
-        event(DocumentTrailUpdated::from($row));
+        Realtime::announce(DocumentTrailUpdated::from($row));
 
         return $row;
     }
