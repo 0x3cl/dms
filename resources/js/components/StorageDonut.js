@@ -128,7 +128,7 @@ export default defineComponent({
     template: `
     <div v-if="wedges.length" class="flex items-center justify-center py-2">
         <div class="relative">
-            <svg viewBox="0 0 140 140" class="h-40 w-40 -rotate-90" role="img" aria-label="Storage used, by kind of file">
+            <svg viewBox="0 0 140 140" class="h-52 w-52 -rotate-90" role="img" aria-label="Storage used, by kind of file">
                 <!-- The track. A ring with one wedge in it still reads as a
                      ring rather than as a stray arc. -->
                 <circle cx="70" cy="70" :r="RADIUS" fill="none" stroke="currentColor" class="text-slate-100" stroke-width="18" />
@@ -151,8 +151,15 @@ export default defineComponent({
             </svg>
             <!-- The figure in the middle, in the system's text ink and never
                  in a series colour: a coloured number reads as a label for
-                 one wedge rather than as the whole. -->
-            <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+                 one wedge rather than as the whole.
+                 The box is the square inscribed in the ring's hole rather
+                 than the ring's own bounding box with padding: a square
+                 inset by a fixed amount overhangs the hole at the corners,
+                 which is where "44% - DOCUMENTS" came to sit on top of a
+                 wedge. The hole's radius is RADIUS less half the stroke,
+                 so the inscribed square's half-side is that over root two —
+                 26% in from each edge. -->
+            <div class="pointer-events-none absolute inset-[26%] flex flex-col items-center justify-center text-center">
                 <span class="text-lg font-bold tabular-nums text-slate-900">{{ centre.title }}</span>
                 <span class="mt-0.5 line-clamp-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{{ centre.note }}</span>
             </div>

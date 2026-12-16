@@ -28,7 +28,7 @@ vendor/bin/pint                    # format PHP after edits
 
 ### The commands this application adds
 
-Eleven, and each exists because the thing it does cannot be a controller: it has to be runnable from a shell on a deployment, against the whole store, with no session and no request.
+Twelve, and each exists because the thing it does cannot be a controller: it has to be runnable from a shell on a deployment, against the whole store, with no session and no request.
 
 ```bash
 # Fill an empty register. Development only — real bytes through the real
@@ -52,6 +52,14 @@ php artisan files:purge --days=30 --orphans --disk
 #   --disk              bytes on disk no row points at. Refuses to delete
 #                       anything when the reference set comes back empty.
 #   --dry-run           report without removing
+
+# The other side of that refusal: `db:wipe` drops tables and leaves every
+# byte behind. Refuses while any row still points at storage.
+php artisan storage:clear
+php artisan storage:clear --apply --keep-avatars
+#   --apply             actually delete; without it, report only
+#   --keep-avatars      leave the generated face cache alone
+#   --force             skip the confirmation outside local
 
 # Move an existing store into the dated layout. Copies, verifies, repoints
 # the column, then unlinks — an interruption leaves a duplicate byte rather
@@ -83,7 +91,7 @@ php artisan setup:doctor --all      # report the optional checks too
 
 `documents:repair-stamps` is the seventh and it is the other half of a defect, not a feature: `withRelationship()` appended to `</Relationships>`, and a `.docx` with no images, hyperlinks or headers writes a **self-closing** `<Relationships/>` root — so on exactly those documents the cover block and the symbol were written and the line making `r:embed` resolvable was not. Word calls that unreadable content and a browser renderer draws a broken image where the tracking code should be, while the row claimed the bytes carried their code. Fixing the writer does nothing for what is already filed, which is what people are looking at. It is a **repair and not a re-stamp**: re-stamping redraws the cover from the document's *current* title and classification, so one reclassified since would come back saying something the printed copy does not — the block already there is the block `add()` wrote, and all it lacks is the pointer. It sweeps superseded versions too, because a version is what a reader who downloaded it on Monday is holding, and it answers null for everything else, which is what makes it safe to run over a whole store.
 
-Four of them take `--dry-run` and `files:reorganize` and `documents:repair-stamps` invert it to `--apply`, which is the same rule read from the other end: a command that moves or unlinks other people's bytes must say what it would do before it does it, and the safe answer is the default. `setup:doctor` has none for the same reason `backups:doctor` has none — it only reads. `brand:icons` and `create-document` have no such flag because neither touches anything a person filed — one rewrites generated art, the other only adds rows, and `create-document` asks `ConfirmableTrait` before running outside local instead; `backups:doctor` and `backups:run-scheduled` have none because the first only reads and the second only adds rows.
+Five of them take `--dry-run`, and `files:reorganize`, `documents:repair-stamps` and `storage:clear` invert it to `--apply`, which is the same rule read from the other end: a command that moves or unlinks other people's bytes must say what it would do before it does it, and the safe answer is the default. `setup:doctor` has none for the same reason `backups:doctor` has none — it only reads. `brand:icons` and `create-document` have no such flag because neither touches anything a person filed — one rewrites generated art, the other only adds rows, and `create-document` asks `ConfirmableTrait` before running outside local instead; `backups:doctor` and `backups:run-scheduled` have none because the first only reads and the second only adds rows.
 
 **The last three are the first scheduled work this application has, and they bring an operational requirement with them.** Backups need a supervised `queue:work` *and* a `schedule:run` cron, which nothing here needed before — see `documentation/modules/backups.md` → Operations. The page says which of the three prerequisites is missing rather than leaving a run stuck at 0%, and `backups:doctor` asks the same three questions from a shell so a deploy script can fail on the answer.
 
