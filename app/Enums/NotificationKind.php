@@ -55,6 +55,16 @@ enum NotificationKind: string
     case BackupCopied = 'backup_copied';
     case BackupCopyFailed = 'backup_copy_failed';
 
+    /**
+     * Documents tagged on you that you have not acknowledged.
+     *
+     * Amber, and the only kind in this enum written by a **scheduled**
+     * command rather than by somebody's action — which is exactly why it
+     * exists: the dashboard has had a "Not acknowledged" card from the start
+     * and nothing ever chased it, so a queue nobody is reminded of is a list.
+     */
+    case Awaiting = 'awaiting';
+
     /** The short word the bell puts above the sentence. */
     public function label(): string
     {
@@ -67,6 +77,7 @@ enum NotificationKind: string
             self::BackupFailed => 'Backup failed',
             self::BackupCopied => 'Copied off-site',
             self::BackupCopyFailed => 'Off-site copy failed',
+            self::Awaiting => 'Waiting on you',
         };
     }
 
@@ -81,6 +92,7 @@ enum NotificationKind: string
             self::BackupFailed => 'fa-solid fa-triangle-exclamation',
             self::BackupCopied => 'fa-brands fa-google-drive',
             self::BackupCopyFailed => 'fa-solid fa-cloud-arrow-up',
+            self::Awaiting => 'fa-solid fa-hourglass-half',
         };
     }
 
@@ -99,6 +111,8 @@ enum NotificationKind: string
         return match ($this) {
             self::Shared => 'bg-sky-100 text-[#07559e]',
             self::AccessRequested => 'bg-amber-100 text-amber-600',
+            // Waiting on you, which is what amber means here.
+            self::Awaiting => 'bg-amber-100 text-amber-600',
             self::AccessGranted => 'bg-emerald-100 text-emerald-600',
             self::AccessDeclined => 'bg-rose-100 text-rose-600',
             /*

@@ -44,6 +44,33 @@ class AuthenticatedSessionController extends Controller
     {
         $request->authenticate();
 
+        $user = Auth::user();
+
+        /*
+         * A confirmed second factor makes the password the *first* step and
+         * not the whole of it, so the session created by `authenticate()` is
+         * taken straight back off: nothing is authenticated between here and
+         * the code, which is what stops a half-finished sign-in from reading
+         * a document.
+         *
+         * Only the id is kept. Anything more is a serialized account sitting
+         * in a session belonging to somebody who has not finished proving
+         * who they are — and the id is all `verify()` needs, since it
+         * re-reads the account anyway.
+         *
+         * An *unconfirmed* secret is deliberately not enough to reach this
+         * branch; see TwoFactorController on why that is the difference
+         * between enrolment and a lockout.
+         */
+        if ($user && $user->hasTwoFactor()) {
+            Auth::guard('web')->logout();
+
+            $request->session()->put(TwoFactorController::PENDING, $user->id);
+            $request->session()->put('auth.two_factor.remember', $request->boolean('remember'));
+
+            return to_route('two-factor.challenge');
+        }
+
         $request->session()->regenerate();
 
         return redirect()->intended(route('dashboard', absolute: false));

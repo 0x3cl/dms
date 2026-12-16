@@ -44,6 +44,12 @@ class FileManager
         private readonly FileStorage $storage,
         private readonly FileEventRecorder $events,
         private readonly ThumbnailGenerator $thumbnails,
+        /*
+         * Indexed where the thumbnail is made, and for the same reason: both
+         * are derived from the bytes, both are allowed to fail, and neither is
+         * an authorization subject.
+         */
+        private readonly TextIndex $text,
         private readonly FileVersionService $versions,
         /*
          * The registrar, for the one operation that reaches a document.
@@ -197,6 +203,7 @@ class FileManager
         return $this->attempt(function () use ($actor, $item, $target, $request): File {
             $copy = $this->storage->copy($item, $target, $actor);
             $this->thumbnails->generate($copy);
+            $this->text->index($copy);
 
             $this->events->record(ActivityAction::Copied, $copy, $actor, $request, [
                 'from_owner' => $item->owner_name,
@@ -278,7 +285,9 @@ class FileManager
                     continue;
                 }
 
-                $this->thumbnails->generate($this->storage->copy($file, $destination, $actor));
+                $copy = $this->storage->copy($file, $destination, $actor);
+                $this->thumbnails->generate($copy);
+                $this->text->index($copy);
                 $copiedFiles++;
             }
 
@@ -309,6 +318,7 @@ class FileManager
         return DB::transaction(function () use ($actor, $folder, $upload, $request): File {
             $file = $this->storage->store($upload, $folder, $actor);
             $this->thumbnails->generate($file);
+            $this->text->index($file);
 
             $this->events->record(ActivityAction::Uploaded, $file, $actor, $request, [
                 'size' => $file->size_bytes,

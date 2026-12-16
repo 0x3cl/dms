@@ -28,7 +28,7 @@ vendor/bin/pint                    # format PHP after edits
 
 ### The commands this application adds
 
-Twelve, and each exists because the thing it does cannot be a controller: it has to be runnable from a shell on a deployment, against the whole store, with no session and no request.
+Fifteen, and each exists because the thing it does cannot be a controller: it has to be runnable from a shell on a deployment, against the whole store, with no session and no request.
 
 ```bash
 # Fill an empty register. Development only — real bytes through the real
@@ -67,6 +67,29 @@ php artisan storage:clear --apply --keep-avatars
 php artisan files:reorganize            # dry run
 php artisan files:reorganize --apply --prune-empty
 
+# Bring an office's paper register in. Headings matched by name; a dry run
+# unless given --apply, and one bad row is skipped rather than fatal.
+php artisan documents:import-register register.csv
+php artisan documents:import-register register.csv --uploader=826 --apply
+#   code,title[,type,uploader,visibility,uploaded_at,remarks] — code and
+#   title required, the rest optional. An imported entry has **no file**.
+
+# Chase documents tagged on somebody that they have not acknowledged.
+php artisan documents:remind --days=3
+php artisan documents:remind --apply
+#   --days=N            only tagged at least this long ago, and not chased
+#                       inside the same window (default 3)
+#   --apply             actually send; without it, report only
+
+# Read the words inside stored files, so a search can find them by what they
+# say. An upload is indexed as it arrives; this is for the store that was
+# already there, and for after an extractor or a program is added.
+php artisan files:index-text
+php artisan files:index-text --apply
+#   --force             re-read versions already indexed
+#   --limit=N           stop after this many files
+#   --apply             actually index; without it, report only
+
 # One-offs, each for a decision that has already been made.
 php artisan files:import-documents --dry-run      # off the public disk, once
 php artisan files:flatten-tracked-folders --dry-run  # out of `Tracked Documents {year}`
@@ -91,7 +114,7 @@ php artisan setup:doctor --all      # report the optional checks too
 
 `documents:repair-stamps` is the seventh and it is the other half of a defect, not a feature: `withRelationship()` appended to `</Relationships>`, and a `.docx` with no images, hyperlinks or headers writes a **self-closing** `<Relationships/>` root — so on exactly those documents the cover block and the symbol were written and the line making `r:embed` resolvable was not. Word calls that unreadable content and a browser renderer draws a broken image where the tracking code should be, while the row claimed the bytes carried their code. Fixing the writer does nothing for what is already filed, which is what people are looking at. It is a **repair and not a re-stamp**: re-stamping redraws the cover from the document's *current* title and classification, so one reclassified since would come back saying something the printed copy does not — the block already there is the block `add()` wrote, and all it lacks is the pointer. It sweeps superseded versions too, because a version is what a reader who downloaded it on Monday is holding, and it answers null for everything else, which is what makes it safe to run over a whole store.
 
-Five of them take `--dry-run`, and `files:reorganize`, `documents:repair-stamps` and `storage:clear` invert it to `--apply`, which is the same rule read from the other end: a command that moves or unlinks other people's bytes must say what it would do before it does it, and the safe answer is the default. `setup:doctor` has none for the same reason `backups:doctor` has none — it only reads. `brand:icons` and `create-document` have no such flag because neither touches anything a person filed — one rewrites generated art, the other only adds rows, and `create-document` asks `ConfirmableTrait` before running outside local instead; `backups:doctor` and `backups:run-scheduled` have none because the first only reads and the second only adds rows.
+Five of them take `--dry-run`, and `files:reorganize`, `documents:repair-stamps`, `storage:clear`, `documents:remind` and `documents:import-register` invert it to `--apply`, which is the same rule read from the other end: a command that reaches other people's bytes, records or attention must say what it would do before it does it, and the safe answer is the default. The last two are the widening of that rule rather than exceptions to it — `documents:remind` reaches people's inboxes, which is cheaper than their bytes and spent the same way, and `documents:import-register` only adds rows, but one column mapped wrong adds five hundred register entries that each look deliberate. `setup:doctor` has none for the same reason `backups:doctor` has none — it only reads. `brand:icons` and `create-document` have no such flag because neither touches anything a person filed — one rewrites generated art, the other only adds rows, and `create-document` asks `ConfirmableTrait` before running outside local instead; `backups:doctor` and `backups:run-scheduled` have none because the first only reads and the second only adds rows.
 
 **The last three are the first scheduled work this application has, and they bring an operational requirement with them.** Backups need a supervised `queue:work` *and* a `schedule:run` cron, which nothing here needed before — see `documentation/modules/backups.md` → Operations. The page says which of the three prerequisites is missing rather than leaving a run stuck at 0%, and `backups:doctor` asks the same three questions from a shell so a deploy script can fail on the answer.
 
@@ -334,6 +357,78 @@ Three narrower decisions are each worth keeping. **A date is carried as text** �
 
 See `documentation/modules/files.md` → A workbook is edited as a grid.
 
+### One document stands to another, and the row is two sentences
+
+`document_relations` records that one document replies to, supersedes, attaches to or simply relates to another. `App\Services\Documents\DocumentRelations` owns it, and three decisions are worth keeping.
+
+**A relation is directed and read from both ends.** One row is "replies to" standing at the near document and "replied to by" standing at the far one, so `DocumentRelation::label()` and `inverseLabel()` are declared separately rather than derived — the inverse of "attaches to" is "has attachment", which no rule produces from the word. The alternative, a row per direction, is two records of one fact and the first drift is a pair that disagrees about which way round it is.
+
+**Every far end is put through `AccessResolver` before it is rendered**, and that is the whole reason this is a service rather than a `with()` on the page. A relation reaches across the boundary the rest of this application spends its effort maintaining: the document on the other end may be one this reader has no claim on. So a reader who may not open it is told its **tracking code and the kind of relation, and nothing else** — no title, no uploader, no type. The code is withheld from nobody because it is the handle somebody quotes to ask for access; the title is the disclosure the refusal page already exists to prevent. It is the same split `documents/restricted` makes, for the same reason.
+
+**Relating is idempotent and refuses in one voice.** `firstOrCreate` on a pair already related returns early and writes no second pair of trail rows, because "this happened again" would be false. A code that does not exist and a code belonging to a document this person may not see answer **identically**, or the field becomes a way to discover which tracking codes are live — the rule the access-request endpoint already follows. A document cannot stand to itself.
+
+Both documents get a trail row, `DocumentAction::Related`, and `Unrelated` when it is taken down — two rows per act, one at each end, because each document's own history has to say it. Only the uploader may relate their document, asked of the resolver through `FileAbility::Manage`, which is the same call `DocumentController::owns()` makes; the **far** document needs only to be readable, or a reply could be filed only by whoever filed the memo it answers. Both foreign keys `cascadeOnDelete`, which is the one place here that is not a snapshot: half a relation is a sentence about a document that is gone, and the trail rows already record that it happened.
+
+### A search reads what a file says, and says how it read it
+
+`file_texts` holds the words inside one version of one file; `App\Services\Files\TextExtractor` produces them and `App\Services\Files\TextIndex` keeps them in step with the bytes. A title and a tracking code are both things you have to know already, so searching contents is what makes the register answerable by somebody who remembers a phrase.
+
+**Five extractors, each named for the claim it makes.** Plain text and Markdown are read directly; a `.docx` is read out of `word/document.xml` rather than through `WordDocumentConverter`, because this wants the words and not the document, and the converter builds a whole object graph of styles to produce markup nothing here will render; a workbook is read values-only, since `=B2*C2` is what the file holds and "1,430" is what somebody is searching for; a PDF goes through `pdftotext`; and a picture goes through `tesseract`. `source` is stored beside the body because text read out of a document and text **guessed at** by OCR are not the same statement, and a screen that quoted them identically would be overstating one of them — the row says "read by OCR" where it is one.
+
+**A scanned PDF falls through to OCR rather than being believed.** This is the half worth stating, because it is the file an office has most of: a PDF from a scanner is a sequence of pictures, so `pdftotext` returns a page count's worth of whitespace. Reporting that as "this document has no text" is exactly wrong, so a near-empty answer is OCRed instead. The threshold is deliberately low — a real document with forty characters in it is a cover sheet, and OCRing one costs seconds and no correctness.
+
+**Every extractor is allowed to fail, and a failure is an answer.** There is no toolchain this application may assume; `QrLabelService` is already on record about Imagick, and `pdftotext` and `tesseract` are further out still. So an absent program, a malformed document or a timed-out OCR means "no text for this file" and never an error on the screen somebody was uploading from — the whole of `TextIndex::index()` is wrapped, for the same reason `Realtime::announce()` and `Notifier::send()` are, because nothing here is `ShouldQueue` and the work runs inside the request that stored the bytes. Where a program is missing, `setup:doctor` says which formats are therefore unsearchable, which is a fact about the server reported where facts about the server belong.
+
+**Nothing is read unbounded and nothing is ever interpreted.** `MAX_BYTES` is what is read off the disk and `MAX_CHARACTERS` is what is kept — an export is routinely enormous and routinely only interesting at the top, which is `FilePreview`'s text-mode reading applied to a thing that writes nothing back. The output is text, stored as text, searched as text and interpolated as text, so there is no path by which a crafted document becomes markup on a page. The three extractors that shell out pass their argument list as a **list** and never through a shell.
+
+**The index adds no reach.** `File::scopeMatching()` and `Document::scopeMatching()` gained a clause over `file_texts`; they are clauses **on the existing query**, so `scopeVisible()`, ownership, the folder and the tracked-document rule are all still in force. A search that returned file ids and then looked them up would be the second door this application spends its effort not having. `AccessResolver` has never heard of a `file_texts` row, exactly as it has never heard of a thumbnail or a draft.
+
+**A version is indexed once**, keyed `(file_id, version)`, so a replacement adds a row rather than overwriting one — the text a reader searched last week belongs to the version they downloaded. It is indexed **where the thumbnail is made** and not inside `FileStorage`, both because the two are the same kind of derived artefact and because `TextIndex` depends on `FileStorage`, so injecting it there would be a cycle.
+
+**The predicate is `like` and not `MATCH … AGAINST`, deliberately.** A full-text index matches whole words against a stop list and a minimum word length, so a search for `PTRI-2026` or for a three-letter acronym returns nothing while the phrase is plainly in the file — and an office searching its own register searches for fragments of codes and names. The index exists on the column for ordering and for the day a word search is wanted; the predicate stays substring.
+
+### A duplicate is found by the checksum that is already there
+
+`files.checksum` has been written on every upload since the file manager shipped and nothing read it. `App\Services\Files\DuplicateFinder` is what reads it: the same bytes under two names is the single commonest way an office's storage fills up, and nobody can see it from a folder listing.
+
+**The notice is where the decision still is.** A duplicate is reported on the upload's own success message and on the tracked upload's success page — at the moment somebody could still delete one — rather than only on a screen they would have to go and find. `/files/duplicates` is that screen for the ones already there, with the groups ordered by what deleting the extras would actually recover (`max(size) × (count − 1)`), because a hundred copies of a 2 KB signature matter less than two copies of a 400 MB video.
+
+**Every match goes through `scopeVisible()`**, so the list is matches *this person may see*. A checksum is a statement that two files are byte-identical, and answering it across the whole store would tell somebody that a file of theirs exists in a division they have no access to — which is a disclosure about that division's storage, derived rather than read. `files.manage` widens it to everyone, through `?scope=everyone`, because that grant already means the administrator's read across all of it. There is **no new permission**: the page is behind `files.read`, since what it lists is what the listing would list.
+
+**`NAMED` bounds what is quoted.** A group names its first few files and counts the rest, because a group of sixty is a number and not a list, and a page that rendered all of them would be slower than the screen it is diagnosing.
+
+### A report leaves as rows, streamed, and never re-derives what it may show
+
+`App\Support\CsvStream` exports the download register and the activity trail. Both are screens an office is asked to produce *evidence* from, and the only way out of either was a screenshot.
+
+**It is streamed and pulled with `lazyById()`.** Neither table is ever pruned — that is what an audit trail is — so building the file in memory is a feature that works for a year and then takes the server down on the day somebody needs it.
+
+**It writes a UTF-8 BOM, and that is not decoration.** Excel on Windows reads a BOM-less UTF-8 CSV as the system's legacy code page, which turns every accented name in an office directory into mojibake, in a document whose whole purpose is to be read as a record of who did what. Three bytes fix it and no other reader is harmed.
+
+**A cell beginning `=`, `+`, `-` or `@` is prefixed with a tab.** A spreadsheet evaluates those, so a remark somebody typed into an audit trail is a formula in the exported file — which is a real attack on whoever opens the evidence, and the one place in this application where our own stored text is handed to a program that interprets it.
+
+**Nothing here decides what may be exported.** Each export sits behind the same `permission:` middleware as its screen and asks the **same query builder** that screen asks — which is why `ActivityTrailController::query()` and `DocumentController::downloadLogQuery()` were extracted rather than copied. An export that re-derived its rows would be a second answer to "what may this person see". There is deliberately no `*.export` permission: being able to read a report and being able to keep a copy of what you just read are not two grants, and the register's own `admin.` gate already carries the IP addresses.
+
+**It is reached with a plain `<a href>`**, never `router.visit` — a file response is the one place Inertia gets out of the way.
+
+### A batch of labels is one sheet, and the sheet is the office's own paper
+
+One label at a time is a PNG per document and a trip to the printer per document, which is not how an office labels forty folders.
+
+`/documents/labels?codes=…` renders a printable grid: `QrLabelService::svg()` inline, 2.5in cells, `break-inside: avoid` so no label is cut across a page boundary, and `@media print` taking the chrome off. It is a **standalone page** with no `AdminShell`, because a sidebar is not something anybody wants a sheet of labels printed around, and it deliberately does **not** open the print dialog itself — somebody choosing which documents to label is not thereby asking for a print job.
+
+Two refusals. `MAX` bounds a sheet, because a URL naming nine hundred codes is a page nobody can print and a request nobody meant. And the codes are filtered to the **viewer's own uploads**: unowned codes are dropped silently and reported only as a count, for the same reason `downloadQr()` answers 404 rather than 403 — a label encodes a public document's share link, so handing one out is handing out a credential, and saying *which* of the codes somebody quoted were not theirs is a way to ask the register what exists.
+
+### A batch on the register is selected by code, and confirmed like one act
+
+Withdrawing thirty documents one dialog at a time is thirty confirmations nobody reads, which is the muscle memory the confirmation code exists to interrupt.
+
+**Selection is by tracking code, not by row index**, so it survives a sort, and it is cleared by a tab, page or search change — a selection carried across a filter is a set somebody can no longer see the contents of. The Deleted tab offers none, because its rows are already withdrawn.
+
+**A batch asserts one confirmation code for the whole act.** That is the audience rule read correctly: the code is there because the people a withdrawal reaches are not in the room, and that is one fact about one decision however many documents it covers. `destroyOne()` was extracted from `destroy()` so the single and the batch are the same work — including the file going with the document — and each document is still judged on its own `owns()`, so a batch containing one document that is not yours withdraws the rest and says how many it could not take.
+
+**Bulk tagging is the share grant and not the delete grant.** `documents/bulk-tag` carries `documents.share` and goes through `DocumentRegistrar::tag()`, so clearing `revoked_at` on a re-tagged recipient and the `(document_id, user_id)` unique index are handled where they already live, and the notifications go out after the commit.
+
 ### A comment is content, and it belongs to a version
 
 `document_comments` holds what people say about a document; `documents.comments_enabled` is the uploader's switch for whether it collects any.
@@ -472,6 +567,14 @@ See `documentation/modules/document-types.md`.
 
 `group_id` is nullable and `nullOnDelete`. A group is an arrangement of a picker; a type is part of the record, stamped into every tracking code it has issued. Deleting a group must rearrange the picker and never retire a type, so an ungrouped type shows under **Other**, last.
 
+### A scan can say the document arrived
+
+A tracking code was a way to *find* a document and never a way to answer it. The person holding the folder scans the label, opens the page, and the one thing they are there to record — that it reached them — was five clicks away in a form headed "Log action".
+
+`viewByCode()` now ships `scanned`, true when the page was reached from the scanner or from a label, and the page draws a green strip saying so with **Mark received** beside it. It posts the same `DocumentAction::Received` the Log action form posts, through the same endpoint, because there is exactly one way to record a receipt and this is a shorter path to it rather than a second one. `postable()` is untouched: what a client may assert is unchanged, and a download still cannot be claimed.
+
+It repeats, like every other logged action — a document reaches the same person as paper on Monday and as a re-sent copy on Friday, and the trail is the place that is allowed to say so twice.
+
 ### A tracking code opens one page, and that page is not the document
 
 `/track` is public. `/scan` is public and forwards a visitor to it, and **`/documents/view/{code}` forwards one too**. `/documents/track`, `/documents/success/...`, the QR download and `documents.preview` still require an account.
@@ -590,6 +693,32 @@ The name leads the row, above the sentence: in a list of nine, "who" is the firs
 
 `NotificationController::destinationFor()` is the other half of the same thought: a stored `url` that is missing or is the bare dashboard is replaced by one derived from the row's **kind**, exactly as `legacyKind()` derives the icon from an older row's structure. `shared` and `access_granted` are deliberately absent from it — both store their document's URL already and never reach the fallback, and there would be nothing to rebuild one from, since the tracking code is interpolated into the sentence rather than kept as a field. A kind that matches nothing keeps the dashboard, because a wrong destination is worse than a neutral one.
 
+### A document waiting on somebody is chased once, by mail
+
+A document tagged on a colleague is a hand-off, and only they can say it landed — which means an unacknowledged document stays unacknowledged until somebody is asked. `documents:remind` is that ask, scheduled weekly, and all four of its rules are refusals rather than tuning knobs.
+
+**Nothing is chased on the day it arrives** (`--days`, three by default), because a reminder that overtakes the notification it is reminding about is noise with a worse name on it. **Nobody is chased twice in a window** — `document_recipients.reminded_at`, stamped per person per document — because the inevitable end of a weekly nag is a mail rule filing this application away unread, which costs the office the one channel that reaches somebody who is not in the app. **One notification per person**, holding every document waiting on them, for the same reason. And **it is a dry run unless given `--apply`**, which is the bytes rule applied to attention: a cheaper cost, spent the same way.
+
+The stamp is written **after** the send, so a failed notification is retried rather than silently counted as delivered. `NotificationKind::Awaiting` is its own kind on the bell, amber, because "waiting on you" is the one state in the feed that is a question rather than a report.
+
+### A notification reaches a person who is not in the application
+
+The bell was the whole of it, and the bell only works for somebody who is looking at it. That made one failure silent in a way the rest of this system is careful not to be: a private document tagged to a colleague who is not in the app that day reached **nobody**, and no screen said so — the uploader saw the share succeed, the recipient never learned the document existed. An access request is worse, because it is *waiting on* its reader: nothing clears it but their answer, and until they open the application the person who asked cannot tell a refusal from silence.
+
+So every notification now goes out on `['database', 'broadcast', 'mail']`, and `App\Support\Notifier` owns the three decisions in that sentence.
+
+**Mail is added only when there is somewhere to send it**, which is what makes this additive rather than a change to every installation. `Notifier::channelsFor()` asks whether the account has an address — `users.email` is **nullable**, because people sign in with an employee ID and only need an address to reset their own password, so a great many accounts will never have one — whether the person has turned it off, and whether a mailer is configured at all. An install that has configured none behaves exactly as it did before this existed; Laravel's mail manager throws on a transport it cannot build, so asking for the channel anyway would turn every share into a logged warning on a fresh `.env`.
+
+**`isConfigured()` and `delivers()` are two questions, not one.** The `log` and `array` transports are configured, cannot fail and deliver to nobody. That is a legitimate development setting rather than a fault, so the channel is used — but the account page's switch and `setup:doctor` ask the second question, because a control promising that email goes out, on an install where it does not, is one people act on once and never trust again.
+
+**The send is wrapped, for the reason `Realtime::announce()` is.** Nothing here implements `ShouldQueue`, deliberately: queued, the bell would stay empty until a worker ran, which on an installation with no supervised `queue:work` is never. So the send happens synchronously inside the request that tagged somebody, answered a request or finished a backup — and an SMTP host that is wrong, slow or unreachable throws out of the middle of it, after a connection timeout measured in tens of seconds. Unguarded, the *share* fails because the *announcement* of it failed, with the row written and the transaction already committed. One seam at the seven call sites rather than a `try` per caller, because a guard per writer is how one writer ends up without one — and the channel order is load-bearing beside it: database first, mail last, so the bell row exists before anything can time out.
+
+**The preference is per account and defaults to on.** A preference nobody has found yet is off for everybody, and the failure this exists to fix would go on happening until each person opted in one at a time. It sits beside the email field on the account page rather than on a settings screen of its own, because it is a property of having given an address — with no address the switch is disabled and the note says why, instead of a control that silently does nothing.
+
+**A confidential document's title is withheld from the email.** Everything mailed here is addressed to somebody who may open the document, so naming it tells them nothing they cannot already see — but an email is a copy of that sentence on a mail server, in a mailbox and on a lock screen, none of which this application controls, and `confidential` is the level whose whole meaning is that its contents do not travel. The tracking code is the handle in that case, which is what a tracking code is for. Nothing else is mailed that the stored row does not already carry: no token, no path, no Drive file id.
+
+**All four backup outcomes are mailed and not only the failures.** A channel that is silent when things work is one nobody notices has gone quiet, and "it ran" is what makes "it did not run" mean anything — a scheduled run fails at two in the morning, and an administrator who learns about it by opening the Backups page learns about it on the day they need the archive.
+
 ### A delete that is refused says what is using the record
 
 `App\Support\Deletion\DependencyInspector` answers "what is using this", and each model's `dependents()` declares its own facts beside the relations it names. One inspector rather than a guard per controller, because the guards it replaced were hand-written `exists()` pairs that each missed the same thing: every one of those relations applies the soft-delete scope, so a division holding nothing but closed accounts read as empty.
@@ -670,6 +799,18 @@ The extension **and** the file's contents are still both checked, because either
 Two traps live in that shape. Laravel's `max:` runs before anything has looked at the extension, so the coarse rule has to be the **widest** window any permitted type has and the real one is applied per file — a coarse bound at the scope default would refuse a 60 MB video before the rule permitting it was consulted. And the settings screen offers a catalogue rather than a text box, so an administrator cannot name a type the gate could not verify: a token typed into a box is a permission nobody can check, where a stray dot or a capital letter silently never matches and reads on screen as a grant that is not there.
 
 A missing policy row still degrades to the document formats with archives off: too strict, never "anything goes".
+
+### A quota is a number an administrator sets, and the trash counts against it
+
+`App\Services\Files\StorageQuota` answers both halves — what an account may occupy and what it occupies now — because a second count of somebody's storage is how a bar on one screen comes to disagree with the refusal on another.
+
+**The limit is written in two places and they are two scales, not two answers.** `upload_settings.default_quota_bytes` is the office's figure, beside every other limit an administrator edits; `users.storage_quota_bytes` is the exception for the one account that needs a different one. The account's column wins **including when it is 0**, because that is an administrator saying "this one account is unbounded", which a policy default must not be able to overrule — which is why it is nullable rather than defaulting to zero, null being the ordinary "whatever the office says". Zero means **no ceiling** in both places, for the reason the backup retention window already gives: a column default read as "may store nothing" makes an unconfigured number the most obstructive setting in the application.
+
+**Usage counts every byte the account is responsible for, trash and superseded versions included.** The comfortable reading is wrong: counting only live files makes the trash a place to keep things for free, so a quota is evaded by deleting rather than by tidying and the disk fills up anyway. Counting it is also what makes the remedy legible — emptying the trash is the one act that visibly gives space back, and the refusal says so in words. Versions count because nothing prunes one by design, so a number that ignored them would stop describing the store the moment anybody replaced a file twice.
+
+**It is asserted in `FileStorage` and not in the controllers.** Every byte of a new file is written through `store()`, `copy()`, `putVersion()` or `copyVersionForward()` — an upload, an archive entry, a tracked filing, a replacement, a revert and a copy taken out of a shared folder all arrive through one of the four — and a check per door is how the fifth door ends up without one. It runs **before** the transaction opens, so a refusal writes nothing, and it throws a `ValidationException` rather than a 403 because this is the same kind of answer `UploadPolicy` gives: the request is well-formed and the file is permitted, it simply will not fit. A replacement is charged to the **file's** owner and not to whoever is replacing it, since the bytes stay in that account's storage.
+
+`StorageAllowance` is the one drawing of it, on My Files, the account's Security tab and the Users form, and the server sends every figure pre-formatted so the bar cannot round differently from the refusal. An account with no ceiling draws no bar, because a track reads as a budget and a budget of nothing is a claim about a limit that does not exist.
 
 ### The dashboard measures one person, and a colour is a fact about a thing
 
@@ -870,6 +1011,20 @@ One field rather than two, because a pair of boxes or a toggle asks the person t
 Authentication goes through `App\Http\Requests\Auth\LoginRequest`, which is also where the throttling lives. The controller previously called `Auth::attempt()` itself and skipped the request class entirely, which meant there was no rate limiting on login at all.
 
 There is no email verification: `users` has no `email_verified_at` column and `User` does not implement `MustVerifyEmail`, so there is nothing to verify. Reinstating it means adding both first.
+
+### An account can be defended, and the defences are on one tab
+
+Three things, under Security on `/account`, and each closes a gap that was invisible rather than merely open.
+
+**A sign-in audit.** `sign_in_attempts` records every attempt, succeeded or not, with the identifier **as typed** — resolving it to an account would mean the table could not record an attempt against an identifier that does not exist, which is exactly the shape of a password spray. No password material, ever, and the user agent is bounded. `LoginRequest` resolves the account *after* the refusal, so the record cannot become a timing oracle for which identifiers exist. The page shows the signed-in account's own last twenty and nobody else's: this is a defence for the person, not a report for an administrator.
+
+**A password policy**, as `Password::defaults()` in `AppServiceProvider` — ten characters, mixed case, a number — so it applies to every path that sets a password rather than to the form somebody remembered. `uncompromised()` is deliberately **not** used: it is a network call to an outside service, it fails open, and on an office LAN with no route out it would be a check that silently never runs while reading on screen as one that does.
+
+**A second factor**, TOTP, written here rather than pulled in — the whole of RFC 6238 is HMAC-SHA1 over a counter and a modulus, testable against the RFC's own vectors, where a dependency in the sign-in path is one more thing that has to be present at a compatible version on a target that has already proved it cannot be assumed to carry Imagick. Three details are load-bearing: comparison is **constant-time**, drift is **one step either way** and no more, and the secret is **base32 without padding** because that is what an authenticator reads out of an `otpauth://` URI.
+
+Two decisions about enrolment are the difference between a second factor and a lockout. **A secret is not a credential until it has been proved**: `enable()` leaves `two_factor_confirmed_at` null and nothing in the sign-in path looks at an unconfirmed secret, so somebody who photographs the symbol and never opens the app again still signs in with their password. And **recovery codes are hashed, not encrypted**, unlike the secret — the secret must be read back to compute a code, where a recovery code only ever has to be *compared*, and a list of one-time passwords that can be read back out of the database is a list of passwords. They are shown exactly once, which is why `recoveryCodes` rides as a **sibling prop** rather than a third flash key.
+
+The challenge sits in the `guest` group behind `throttle:6,1` and carries only the account id and a remember flag in the session — the user is signed **out** between the password and the code, so a half-authenticated session is not a thing this application has.
 
 ### An idle session ends on the server and is announced by the page
 

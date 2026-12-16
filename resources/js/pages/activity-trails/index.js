@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/vue3';
-import { defineComponent, reactive, ref } from 'vue';
+import { computed, defineComponent, reactive, ref } from 'vue';
 import AdminShell from '../../components/AdminShell';
 import Card from '../../components/Card';
 import IndexControls from '../../components/IndexControls';
@@ -60,16 +60,42 @@ export default defineComponent({
             return parts.join(' · ');
         };
 
-        return { inspecting, liveEntries, refreshEntries, filters, formatTimestamp, load, page, search, summarise };
+        /*
+         * The export's address, rebuilt whenever a filter moves. Empty values
+         * are dropped rather than sent as blanks, so the URL says what was
+         * actually asked for.
+         */
+        const exportUrl = computed(() => {
+            const query = new URLSearchParams();
+
+            for (const [key, value] of Object.entries(filters)) {
+                if (key !== 'entries' && value !== null && value !== '' && value !== undefined) query.set(key, value);
+            }
+
+            const string = query.toString();
+
+            return '/activity-trails/export' + (string ? '?' + string : '');
+        });
+
+        return { exportUrl, inspecting, liveEntries, refreshEntries, filters, formatTimestamp, load, page, search, summarise };
     },
     template: `
     <Head title="Activity Trail" />
     <AdminShell active="activity-trails" title="Activity Trail">
         <Card>
-            <div>
-                <p class="text-xs font-bold uppercase tracking-[.18em] text-[#07559e]">Reports</p>
-                <h2 class="mt-1 text-2xl font-bold uppercase tracking-wide text-slate-900">File and folder activity</h2>
-                <p class="mt-1 text-slate-600">Every upload, preview, download, copy, move, deletion, extraction and share. Each entry records who acted and which office they sat in at the time, so it still reads correctly after a rename or a departure.</p>
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[.18em] text-[#07559e]">Reports</p>
+                    <h2 class="mt-1 text-2xl font-bold uppercase tracking-wide text-slate-900">File and folder activity</h2>
+                    <p class="mt-1 text-slate-600">Every upload, preview, download, copy, move, deletion, extraction and share. Each entry records who acted and which office they sat in at the time, so it still reads correctly after a rename or a departure.</p>
+                </div>
+                <!-- A plain anchor, never router.visit: the response is a
+                     streamed file and an Inertia XHR cannot follow one. The
+                     href carries the filters in force, because the file has
+                     to be the rows on screen. -->
+                <a :href="exportUrl" class="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                    <i class="fa-solid fa-file-csv" aria-hidden="true"></i>Export CSV
+                </a>
             </div>
             <div class="mt-7">
                 <IndexControls

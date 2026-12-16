@@ -7,6 +7,7 @@ use App\Models\Section;
 use App\Models\User;
 use App\Services\Files\DeletionConfirmation;
 use App\Services\Files\OwnershipTransferService;
+use App\Services\Files\StorageQuota;
 use App\Services\ProfileImageService;
 use App\Support\Roles;
 use Illuminate\Http\RedirectResponse;
@@ -37,6 +38,7 @@ class UserController extends Controller
         private readonly OwnershipTransferService $transfers,
         private readonly ProfileImageService $images,
         private readonly DeletionConfirmation $confirmation,
+        private readonly StorageQuota $quota,
     ) {}
 
     public function index(Request $request): Response
@@ -113,8 +115,9 @@ class UserController extends Controller
 
         $user = User::create([
             ...collect($validated)
-                ->except(['role', 'password', 'password_confirmation', 'profile_image', 'avatar_seed'])
+                ->except(['role', 'password', 'password_confirmation', 'profile_image', 'avatar_seed', 'storage_quota_mb'])
                 ->all(),
+            'storage_quota_bytes' => self::quotaBytes($validated),
             'password' => Hash::make($validated['password']),
         ]);
 
@@ -153,7 +156,10 @@ class UserController extends Controller
             app(PermissionRegistrar::class)->forgetCachedPermissions();
         }
 
-        $user->update(collect($validated)->except('role')->all());
+        $user->update([
+            ...collect($validated)->except(['role', 'storage_quota_mb'])->all(),
+            'storage_quota_bytes' => self::quotaBytes($validated),
+        ]);
 
         return to_route('users.edit', $user)->with('success', 'Account updated.');
     }
@@ -375,6 +381,16 @@ class UserController extends Controller
             'division_id' => ['required', 'exists:divisions,id'],
             'section_id' => ['required', 'exists:sections,id'],
             'role' => ['required', 'string', 'exists:roles,name'],
+
+            /*
+             * The per-account override, in MB, and **nullable rather than
+             * zero-defaulted**: null is "whatever the office's policy says",
+             * which is what almost every account should be, while a real 0 is
+             * an administrator saying this one account is unbounded. Collapsing
+             * the two would make the policy unoverridable in the one direction
+             * somebody actually needs.
+             */
+            'storage_quota_mb' => ['nullable', 'integer', 'min:0', 'max:10485760'],
         ];
     }
 
@@ -437,7 +453,14 @@ class UserController extends Controller
                 'division_id' => $user->division_id,
                 'section_id' => $user->section_id,
                 'role' => $this->roleOf($user),
+                'storage_quota_mb' => $user->storage_quota_bytes === null
+                    ? null
+                    : (int) floor(((int) $user->storage_quota_bytes) / (1024 * 1024)),
             ] : null,
+            // Both numbers, so the field can say what leaving it blank means
+            // and what the account is actually using against it.
+            'storage' => $user ? $this->quota->summaryFor($user) : null,
+            'defaultQuotaBytes' => $this->quota->limitFor(new User),
             // Divisions carry their sections, so the section picker narrows
             // client-side without the round trip the by-division endpoint
             // would cost on every change.
@@ -461,6 +484,20 @@ class UserController extends Controller
                     && request()->user()->can('users.delete'),
             ],
         ];
+    }
+
+    /**
+     * MB in the form, bytes in the column.
+     *
+     * An empty field is null and not 0 — see the rule's own comment.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private static function quotaBytes(array $validated): ?int
+    {
+        $mb = $validated['storage_quota_mb'] ?? null;
+
+        return $mb === null || $mb === '' ? null : ((int) $mb) * 1024 * 1024;
     }
 
     /**

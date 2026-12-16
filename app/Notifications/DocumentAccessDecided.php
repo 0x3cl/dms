@@ -5,8 +5,10 @@ namespace App\Notifications;
 use App\Enums\AccessRequestStatus;
 use App\Enums\NotificationKind;
 use App\Models\AccessRequest;
+use App\Support\Notifier;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\BroadcastMessage;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
@@ -27,7 +29,36 @@ class DocumentAccessDecided extends Notification
     /** @return list<string> */
     public function via(object $notifiable): array
     {
-        return ['database', 'broadcast'];
+        return Notifier::channelsFor($notifiable);
+    }
+
+    /**
+     * An answer, which is the thing the requester has no other way to learn:
+     * a refusal in particular is indistinguishable from silence until it is
+     * read, and silence is what makes somebody ask the wrong person twice.
+     *
+     * The destination follows the row's, for the reason the row's differs by
+     * outcome — a declined requester sent to the document would bounce
+     * straight back into the refusal they were just given.
+     */
+    public function toMail(object $notifiable): MailMessage
+    {
+        $granted = $this->request->status === AccessRequestStatus::Granted;
+
+        $mail = (new MailMessage)
+            ->subject($granted
+                ? 'You can now open '.$this->request->document_code
+                : 'Your request to open '.$this->request->document_code.' was declined')
+            ->greeting('Hello '.($notifiable->first_name ?: $notifiable->name).',')
+            ->line($granted
+                ? $this->request->decided_by_name.' has given you access to '.$this->request->document_code.'.'
+                : $this->request->decided_by_name.' declined your request to open '.$this->request->document_code.'.');
+
+        return $mail
+            ->action($granted ? 'Open the document' : 'See the answer', $granted
+                ? route('documents.view', ['code' => $this->request->document_code])
+                : route('documents.index').'?requests=outgoing')
+            ->line('You can turn these emails off on your account page.');
     }
 
     /** @return array<string, mixed> */

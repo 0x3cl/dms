@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/vue3';
-import { defineComponent, reactive, ref } from 'vue';
+import { computed, defineComponent, reactive, ref } from 'vue';
 import AdminShell from '../../components/AdminShell';
 import Card from '../../components/Card';
 import IndexControls from '../../components/IndexControls';
@@ -40,16 +40,29 @@ export default defineComponent({
         };
         const page = (url) => url && router.get(url, {}, { preserveScroll: true });
 
-        return { inspecting, filters, formatTimestamp, page, search };
+        const exportUrl = computed(() => {
+            const search = (filters.search ?? '').trim();
+
+            return '/admin/download-logs/export' + (search ? '?search=' + encodeURIComponent(search) : '');
+        });
+
+        return { exportUrl, inspecting, filters, formatTimestamp, page, search };
     },
     template: `
     <Head title="Download Logs" />
     <AdminShell active="download-logs" title="Download Logs">
         <Card>
-            <div>
-                <p class="text-xs font-bold uppercase tracking-[.18em] text-[#07559e]">Reports</p>
-                <h2 class="mt-1 text-2xl font-bold uppercase tracking-wide text-slate-900">Download history</h2>
-                <p class="mt-1 text-slate-600">Every time a document's file left the server, and who took it.</p>
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-[.18em] text-[#07559e]">Reports</p>
+                    <h2 class="mt-1 text-2xl font-bold uppercase tracking-wide text-slate-900">Download history</h2>
+                    <p class="mt-1 text-slate-600">Every time a document's file left the server, and who took it.</p>
+                </div>
+                <!-- A plain anchor: the response is a streamed file, which an
+                     Inertia visit cannot follow. -->
+                <a :href="exportUrl" class="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                    <i class="fa-solid fa-file-csv" aria-hidden="true"></i>Export CSV
+                </a>
             </div>
             <div class="mt-7">
                 <IndexControls

@@ -4,8 +4,10 @@ namespace App\Notifications;
 
 use App\Enums\NotificationKind;
 use App\Models\BackupRun;
+use App\Support\Notifier;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\BroadcastMessage;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
@@ -44,7 +46,31 @@ class BackupRunReported extends Notification
     /** @return list<string> */
     public function via(object $notifiable): array
     {
-        return ['database', 'broadcast'];
+        return Notifier::channelsFor($notifiable);
+    }
+
+    /**
+     * The one notification whose *whole point* is reaching somebody who is
+     * not looking at the application: a scheduled run fails at two in the
+     * morning, and an administrator who only learns about it by opening the
+     * Backups page learns about it on the day they need the archive.
+     *
+     * All four outcomes are mailed and not only the failures. "It ran" is
+     * what makes "it did not run" mean anything — a channel that is silent
+     * when things work is one nobody notices has gone quiet.
+     *
+     * No path, no token and no Drive file id, exactly as the stored row
+     * carries none.
+     */
+    public function toMail(object $notifiable): MailMessage
+    {
+        return (new MailMessage)
+            ->subject('DocTrack backup — '.$this->message)
+            ->greeting('Hello '.($notifiable->first_name ?: $notifiable->name).',')
+            ->line($this->message)
+            ->line('Archive: '.$this->run->filename())
+            ->action('Open the backups page', route('backups.index').'?folder='.$this->run->folder())
+            ->line('You are receiving this because your role administers backups. You can turn these emails off on your account page.');
     }
 
     /** @return array<string, mixed> */

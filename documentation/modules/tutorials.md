@@ -20,15 +20,16 @@ Porting that machinery would have been dead code pretending to be capability, wh
 | --- | --- | --- |
 | Find your way around | everyone | the sidebar and its groups, the module search, the dashboard's quick actions and tiles, the bell, access requests, the lightbulb, the connection lamp, the account menu |
 | Check this installation is ready | SUPERADMIN (`when`, not a permission) | what the Setup screen reports, the three states, required against optional, that nothing is cached |
-| Your account, face and theme | everyone | the three tabs, the avatar, signing in with either identifier, the theme, what closing it means |
+| Your account, face and theme | everyone | the four tabs, the avatar, signing in with either identifier, the email switch, a second factor and why an unconfirmed secret locks nobody out, the sign-in audit, the theme, what closing it means |
 | Upload and track a document | `documents.create` | the form, types and code prefixes, **Save to**, the three levels, optional tagging, comments, stamping, the printed label as a credential |
-| Work with the register | `documents.read` | the four tabs and their badges, searching by title/code/filename, the filter dialog, the shareable URL, withdrawing and restoring |
-| Read a document and its history | `documents.read` | the action row, the in-page preview, versions, comments, the audit trail, Log action, the QR Tracker, the link, the tagged list |
+| Work with the register | `documents.read` | the four tabs and their badges, searching by title/code/filename **and by what a document says**, selecting rows for a label sheet or a batch withdrawal, the filter dialog, the shareable URL, withdrawing and restoring |
+| Read a document and its history | `documents.read` | the action row, the in-page preview, versions, comments, the audit trail, Log action, the QR Tracker, related documents and supersession, the link, the tagged list |
 | Track or scan a document | everyone | the three methods, the two kinds of miss, what a code buys and what it does not |
 | Ask for access, and answer a request | `access-requests.read` | the refusal page, the ask, the header panel's three tabs, what granting writes, declining |
 | Organise your files | `files.read` | folders, upload and the tracking fields, the view toggle, search by code, the filter dialog, preview, the row menu, Replace vs re-upload, the trash |
 | Share a file or folder | `files.share` | the three levels, privacy on files only, inheritance, tagging at creation, one link and its terms, regenerating, per-open re-checks, who opened it, revoking |
 | Restore or erase something | `files.delete` | the two row actions, reviving the chain above an item, the delete batch, document-and-file as one, the confirmation code |
+| Find files filed twice | `files.read` | identical bytes rather than similar names, what deleting the extras would recover, a group rather than a file, whose storage is searched, that the notice comes to you on upload |
 | Read across other people's storage | `files.manage` | the account picker and closed accounts, what is listed, the badge's authority, that the read is recorded |
 | Read the activity trail | `activity-trails.read` | what it covers, search over snapshots, the filters, the detail row, recorded failures, live entries |
 | See where copies went | `download-logs.read` | how it differs from the activity trail, search, the IP and why it has its own permission |

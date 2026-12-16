@@ -53,6 +53,12 @@ export default defineComponent({
          */
         opensWithoutAccount: { type: Boolean, default: false },
         visibilityLabel: { type: String, default: '' },
+        /**
+         * Identical bytes already on record, resolved for *this* reader, or
+         * null. A note and not a warning tone: nothing was stopped, and a
+         * document legitimately filed twice is ordinary office work.
+         */
+        duplicateNotice: { type: String, default: null },
     },
     setup(props) {
         /**
@@ -102,6 +108,14 @@ export default defineComponent({
                     <p v-else class="mt-1 max-w-3xl text-slate-600">Print the label and attach it to the physical document. This document is {{ visibilityLabel.toLowerCase() }}, so scanning it opens the file for you and the people you tagged, and tells anybody else only that it exists and is {{ visibilityLabel.toLowerCase() }}.</p>
                 </div>
             </div>
+
+            <!-- The same bytes, already filed. Under the outcome rather than
+                 over it: the upload succeeded, and this is something to know
+                 on the way past. -->
+            <p v-if="duplicateNotice" class="mt-5 flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
+                <i class="fa-solid fa-clone mt-0.5 shrink-0" aria-hidden="true"></i>
+                <span>{{ duplicateNotice }}</span>
+            </p>
 
             <div class="mt-7 grid gap-8 lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-10">
                 <!-- The label, as an object: a fixed-width panel, centred on

@@ -4,14 +4,16 @@ namespace App\Notifications;
 
 use App\Enums\NotificationKind;
 use App\Models\AccessRequest;
+use App\Support\Notifier;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\BroadcastMessage;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
  * Somebody has asked to be let into your document.
  *
- * Database only. The payload carries the request's own id and the document's
+ * The payload carries the request's own id and the document's
  * code — both of which the uploader can already see — and never the message
  * verbatim, because a notification row is read on every page load and a
  * request's text belongs in the modal where there is room for it.
@@ -25,7 +27,28 @@ class DocumentAccessRequested extends Notification
     /** @return list<string> */
     public function via(object $notifiable): array
     {
-        return ['database', 'broadcast'];
+        return Notifier::channelsFor($notifiable);
+    }
+
+    /**
+     * The request that most needs to leave the application, because it is
+     * the only notification here that is *waiting on the reader*: nothing
+     * clears it but their answer, and until they open the app it sits behind
+     * a header icon saying nothing to the person who asked.
+     *
+     * The message itself is deliberately not quoted. It is somebody else's
+     * prose about a document, and the panel is where there is room for it —
+     * the same reasoning that keeps it out of the stored row.
+     */
+    public function toMail(object $notifiable): MailMessage
+    {
+        return (new MailMessage)
+            ->subject('Someone is asking to open '.$this->request->document_code)
+            ->greeting('Hello '.($notifiable->first_name ?: $notifiable->name).',')
+            ->line($this->request->requester_name.' has asked for access to '.$this->request->document_code.', which you filed.')
+            ->line('Nothing happens until you answer — they cannot open it in the meantime.')
+            ->action('Review the request', route('documents.index').'?requests=incoming')
+            ->line('You can turn these emails off on your account page.');
     }
 
     /** @return array<string, mixed> */

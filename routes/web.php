@@ -12,11 +12,14 @@ use App\Http\Controllers\DocumentCommentController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\DocumentEditorController;
 use App\Http\Controllers\DocumentLogController;
+use App\Http\Controllers\DocumentRelationController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\DocumentTypeGroupController;
+use App\Http\Controllers\DuplicateController;
 use App\Http\Controllers\FileActionController;
 use App\Http\Controllers\FileManagerController;
 use App\Http\Controllers\FileStreamController;
+use App\Http\Controllers\LabelSheetController;
 use App\Http\Controllers\LandingController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
@@ -299,16 +302,58 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware('permission:documents.read')
         ->get('documents/all', [DocumentController::class, 'all'])->name('documents.all');
 
+    /*
+     * A sheet of labels for a batch of documents. A literal segment, so it
+     * is declared before `documents/{document}` below — see the note at the
+     * top of this block about every literal preceding the parameter.
+     *
+     * `documents.read` and nothing narrower: the controller filters the
+     * batch to documents this account uploaded, which is the same rule
+     * `downloadQr()` applies, and for the same reason — a public document's
+     * label carries its share link.
+     */
+    Route::middleware('permission:documents.read')
+        ->get('documents/labels', [LabelSheetController::class, 'index'])->name('documents.labels');
+
     Route::middleware('permission:documents.read')
         ->get('documents/{document}', [DocumentController::class, 'show'])->name('documents.show');
 
     Route::middleware('permission:documents.write')->group(function () {
         Route::get('documents/{document}/edit', [DocumentController::class, 'edit'])->name('documents.edit');
         Route::match(['put', 'patch'], 'documents/{document}', [DocumentController::class, 'update'])->name('documents.update');
+
+        /*
+         * Relating one document to another. No permission of its own: this
+         * is a correction to what a document says about itself, which is
+         * what `documents.write` names, and the per-document gate is the
+         * resolver's `Manage` — the same one editing and deleting ask.
+         */
+        Route::post('documents/{document}/relations', [DocumentRelationController::class, 'store'])
+            ->name('documents.relations.store');
+        Route::delete('documents/{document}/relations/{relation}', [DocumentRelationController::class, 'destroy'])
+            ->name('documents.relations.destroy');
     });
 
-    Route::middleware('permission:documents.delete')
-        ->delete('documents/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
+    /*
+     * The batch acts are POSTs, so neither is at risk of being captured by
+     * `documents/{document}` — which is a GET for show and a DELETE here —
+     * but they are declared beside their single-subject counterparts anyway,
+     * because the note at the top of this block asks every literal
+     * `documents/<word>` segment to precede the parameter and a reader
+     * should not have to work out the verbs to see that this one is safe.
+     */
+    Route::middleware('permission:documents.delete')->group(function () {
+        Route::post('documents/bulk-withdraw', [DocumentController::class, 'bulkDestroy'])->name('documents.bulk-withdraw');
+        Route::delete('documents/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
+    });
+
+    /*
+     * Tagging a batch. `documents.share` and not `documents.write`: deciding
+     * who may open a document is what that grant names, which is the same
+     * reading `reclassify()` is gated on.
+     */
+    Route::middleware('permission:documents.share')
+        ->post('documents/bulk-tag', [DocumentController::class, 'bulkTag'])->name('documents.bulk-tag');
 
     /*
      * Putting a withdrawn document back.
@@ -449,7 +494,10 @@ Route::middleware(['auth'])->group(function () {
      * name used to be a label over an open route; it is a real gate now.
      */
     Route::middleware('permission:download-logs.read')
-        ->get('/admin/download-logs', [DocumentController::class, 'downloadLogs'])->name('admin.download.logs');
+        ->group(function () {
+            Route::get('/admin/download-logs', [DocumentController::class, 'downloadLogs'])->name('admin.download.logs');
+            Route::get('/admin/download-logs/export', [DocumentController::class, 'exportDownloadLogs'])->name('admin.download.logs.export');
+        });
 
     /*
      * The file manager.
@@ -465,6 +513,16 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware('permission:files.read')->group(function () {
         Route::get('/files', [FileManagerController::class, 'index'])->name('files.index');
         Route::get('/files/trash', [FileManagerController::class, 'trash'])->name('files.trash');
+        /*
+         * Duplicates. A literal segment under `/files`, so it must precede
+         * nothing here — `/files/{owner}/{file}` is two segments and lives
+         * outside this group — but it is named for the same reason the rest
+         * are: `files.read` is "may look at storage", and this is a reading
+         * of storage. The `scope=everyone` widening is checked in the
+         * controller against `files.manage`, because a query parameter
+         * cannot be route middleware.
+         */
+        Route::get('/files/duplicates', [DuplicateController::class, 'index'])->name('files.duplicates');
     });
     /*
      * Browse Storage: every account's, the viewer's own included. Gated on
@@ -781,8 +839,15 @@ Route::middleware(['auth'])->group(function () {
      * because it reaches across every account's storage — unlike a document's
      * own trail, which is scoped to a document the viewer can already read.
      */
-    Route::middleware('permission:activity-trails.read')
-        ->get('/activity-trails', [ActivityTrailController::class, 'index'])->name('activity-trails.index');
+    Route::middleware('permission:activity-trails.read')->group(function () {
+        Route::get('/activity-trails', [ActivityTrailController::class, 'index'])->name('activity-trails.index');
+        /*
+         * The same rows as a file, on the same grant. A separate permission
+         * for "may export" would be a second name for a reading somebody
+         * already has — the page shows every one of these columns.
+         */
+        Route::get('/activity-trails/export', [ActivityTrailController::class, 'export'])->name('activity-trails.export');
+    });
 
     // Document trail. Gated on reading documents at the module level; whether
     // this user may see *this* document's history is DocumentLogController::canSee().

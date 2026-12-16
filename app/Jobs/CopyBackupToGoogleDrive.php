@@ -7,13 +7,13 @@ use App\Jobs\Concerns\AnnouncesBackupRun;
 use App\Models\BackupRun;
 use App\Notifications\BackupRunReported;
 use App\Services\Backups\GoogleDriveBackupMirror;
+use App\Support\Notifier;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Notification;
 use Throwable;
 
 /**
@@ -115,7 +115,7 @@ class CopyBackupToGoogleDrive implements ShouldBeUnique, ShouldQueue
         ]);
         $this->announce($run);
 
-        Notification::send(
+        Notifier::send(
             $this->recipients($run),
             new BackupRunReported(
                 $run,
@@ -148,7 +148,7 @@ class CopyBackupToGoogleDrive implements ShouldBeUnique, ShouldQueue
         ]);
         $this->announce($run);
 
-        Notification::send(
+        Notifier::send(
             $this->recipients($run),
             new BackupRunReported(
                 $run,

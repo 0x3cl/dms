@@ -170,6 +170,14 @@ export default defineComponent({
                                 <p v-if="documentTitleOf(file)" class="mt-1 max-w-full truncate text-xs text-slate-500" :title="file.display_name || file.name">
                                     <i class="fa-solid fa-paperclip mr-1 text-slate-400" aria-hidden="true"></i>{{ file.display_name || file.name }}
                                 </p>
+                                <!-- Why this row is in a search result, when the
+                                     answer is not its name. The passage is
+                                     interpolated as text and never as markup:
+                                     it came out of somebody's document. -->
+                                <p v-if="file.text_match" class="mt-1 max-w-full truncate text-xs text-slate-500" :title="file.text_match.excerpt">
+                                    <i class="fa-solid fa-magnifying-glass mr-1 text-slate-400" aria-hidden="true"></i>{{ file.text_match.excerpt }}
+                                    <span v-if="file.text_match.source === 'ocr'" class="ml-1 font-semibold text-amber-600">(read by OCR)</span>
+                                </p>
                                 <!-- A tracked file is a document; this is the way to
                                      its trail, which it previously had none of. -->
                                 <Link v-if="file.tracked" :href="file.tracked.url" class="mt-1 inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#07559e] hover:text-[#043d78]" :title="'Tracked as ' + file.tracked.code">

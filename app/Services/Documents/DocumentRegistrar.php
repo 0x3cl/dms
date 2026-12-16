@@ -14,12 +14,13 @@ use App\Models\User;
 use App\Notifications\PrivateDocumentShared;
 use App\Services\Files\FileStorage;
 use App\Services\Files\SharingService;
+use App\Services\Files\TextIndex;
 use App\Services\Files\ThumbnailGenerator;
 use App\Services\TrackingCodeService;
+use App\Support\Notifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -57,6 +58,7 @@ class DocumentRegistrar
         private readonly DocumentTypeInference $types,
         private readonly DocumentStampService $stamps,
         private readonly ThumbnailGenerator $thumbnails,
+        private readonly TextIndex $text,
     ) {}
 
     /**
@@ -394,6 +396,8 @@ class DocumentRegistrar
         if ($this->thumbnails->supports($file)) {
             $this->thumbnails->generate($file->refresh());
         }
+
+        $this->text->index($file);
     }
 
     /**
@@ -524,7 +528,7 @@ class DocumentRegistrar
         );
 
         if ($notify) {
-            Notification::send($recipients, new PrivateDocumentShared($document, $document->user ?? $recipients->first()));
+            Notifier::send($recipients, new PrivateDocumentShared($document, $document->user ?? $recipients->first()));
         }
     }
 

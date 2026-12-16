@@ -103,6 +103,7 @@ export default defineComponent({
             min_size_kb: props.setting.min_size_kb,
             max_size_kb: props.setting.max_size_kb,
             max_files_per_upload: props.setting.max_files_per_upload,
+            default_quota_mb: props.setting.default_quota_mb,
             max_archive_size_kb: props.setting.max_archive_size_kb,
             max_archive_entries: props.setting.max_archive_entries,
             max_extracted_kb: props.setting.max_extracted_kb,
@@ -143,7 +144,7 @@ export default defineComponent({
          */
         useTabbedErrors(form, panel, {
             types: ['allowed_types'],
-            limits: ['min_size_kb', 'max_size_kb', 'max_files_per_upload'],
+            limits: ['min_size_kb', 'max_size_kb', 'max_files_per_upload', 'default_quota_mb'],
             archives: [
                 'max_archive_size_kb',
                 'max_archive_entries',
@@ -358,6 +359,12 @@ export default defineComponent({
                             <input v-model.number="form.max_files_per_upload" type="number" min="1" class="field" :class="{ 'border-rose-500': form.errors.max_files_per_upload }" />
                             <p class="mt-1 text-xs text-slate-500">A tracked document is always one file; this is the multi-file upload.</p>
                             <p v-if="form.errors.max_files_per_upload" class="error">{{ form.errors.max_files_per_upload }}</p>
+                        </label>
+                        <label>
+                            <span class="required-label text-sm font-semibold text-slate-700">Storage allowance per account (MB)</span>
+                            <input v-model.number="form.default_quota_mb" type="number" min="0" class="field" :class="{ 'border-rose-500': form.errors.default_quota_mb }" />
+                            <p class="mt-1 text-xs text-slate-500">0 is no limit. Counts a person's trash and every superseded version, because those are bytes still on the disk. One account can be given its own figure on the Users screen.</p>
+                            <p v-if="form.errors.default_quota_mb" class="error">{{ form.errors.default_quota_mb }}</p>
                         </label>
                     </div>
 

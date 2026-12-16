@@ -12,12 +12,12 @@ use App\Services\Backups\BackupCreator;
 use App\Services\Backups\DatabaseBackupService;
 use App\Services\Backups\FileBackupService;
 use App\Services\Backups\GoogleDriveFilesystemFactory;
+use App\Support\Notifier;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Notification;
 use Throwable;
 
 /**
@@ -127,7 +127,7 @@ class CreateBackup implements ShouldQueue
             'size' => $run->size,
         ]);
 
-        Notification::send($this->recipients($run), new BackupRunReported(
+        Notifier::send($this->recipients($run), new BackupRunReported(
             $run,
             NotificationKind::BackupReady,
             basename($path).' is ready to download.',
@@ -211,7 +211,7 @@ class CreateBackup implements ShouldQueue
             'error' => $error,
         ]);
 
-        Notification::send($this->recipients($run), new BackupRunReported(
+        Notifier::send($this->recipients($run), new BackupRunReported(
             $run,
             NotificationKind::BackupFailed,
             'The '.self::label($run->target).' backup could not be created.',

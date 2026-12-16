@@ -16,6 +16,7 @@ import IndexControls from '../../components/IndexControls';
 import Pagination from '../../components/Pagination';
 import RecipientPicker from '../../components/RecipientPicker';
 import ShareDrawer from '../../components/ShareDrawer';
+import StorageAllowance from '../../components/StorageAllowance';
 import UploadLimitsHint from '../../components/UploadLimitsHint';
 import ViewToggle from '../../components/ViewToggle';
 import SearchableSelect from '../../components/SearchableSelect';
@@ -42,7 +43,7 @@ import { pushToast } from '../../components/ToastStack';
  */
 export default defineComponent({
     name: 'FilesIndex',
-    components: { AdminShell, Card, ConfirmActionModal, ConfirmDeleteModal, FileBreadcrumbs, FileFilterModal, FileGrid, FilePreviewModal, FileVersionsModal, ReplaceFileModal, FileTable, FolderPickerModal, Head, IndexControls, Pagination, RecipientPicker, SearchableSelect, ShareDrawer, UploadLimitsHint, ViewToggle },
+    components: { AdminShell, Card, ConfirmActionModal, ConfirmDeleteModal, FileBreadcrumbs, FileFilterModal, FileGrid, FilePreviewModal, FileVersionsModal, ReplaceFileModal, FileTable, FolderPickerModal, Head, IndexControls, Pagination, RecipientPicker, SearchableSelect, ShareDrawer, StorageAllowance, UploadLimitsHint, ViewToggle },
     props: {
         files: { type: Object, required: true },
         folders: { type: Array, required: true },
@@ -60,6 +61,8 @@ export default defineComponent({
         documentTypes: { type: Array, default: () => [] },
         documentVisibilities: { type: Array, default: () => [] },
         canTrackDocuments: { type: Boolean, default: false },
+        // The viewer's own allowance, drawn above the listing.
+        storage: { type: Object, default: null },
         can: { type: Object, required: true },
     },
     setup(props) {
@@ -630,6 +633,11 @@ export default defineComponent({
 
             <div class="mt-5">
                 <FileBreadcrumbs root-href="/files" root-label="My Files" :crumbs="breadcrumbs" />
+            </div>
+
+            <!-- Compact: it sits inside the page's own card rather than in one of its own. -->
+            <div v-if="storage && storage.limit" class="mt-5 border-t border-slate-200 pt-4">
+                <StorageAllowance :storage="storage" compact />
             </div>
 
             <div class="mt-5 flex flex-wrap items-center gap-3">

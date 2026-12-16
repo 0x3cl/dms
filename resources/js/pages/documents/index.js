@@ -126,6 +126,66 @@ export default defineComponent({
         /** Whether the tab on screen is the trash, which changes what a row offers. */
         const viewingDeleted = computed(() => props.filters.tab === 'deleted');
 
+        // --------------------------------------------------------- selection
+        /*
+         * A batch, chosen by tracking code rather than by id.
+         *
+         * The code is what every bulk endpoint takes, because it is the
+         * handle the office already uses and the one thing on the row a
+         * person can read back off a printed label — and because an endpoint
+         * keyed on ids invites a selection assembled somewhere other than
+         * this table. The server narrows every batch to this account's own
+         * documents whatever is sent, so the set here is a convenience and
+         * never a grant.
+         *
+         * Cleared whenever the listing changes underneath it: a selection
+         * carried across a filter, a tab or a page is a set the reader can no
+         * longer see, and the first thing they do with it is withdraw
+         * something they have forgotten choosing.
+         */
+        const selected = ref([]);
+        const isSelected = (document) => selected.value.includes(document.code);
+        const toggleRow = (document) => {
+            selected.value = isSelected(document)
+                ? selected.value.filter((code) => code !== document.code)
+                : [...selected.value, document.code];
+        };
+        const pageCodes = computed(() => props.documents.data.map((document) => document.code));
+        const allOnPageSelected = computed(() => pageCodes.value.length > 0
+            && pageCodes.value.every((code) => selected.value.includes(code)));
+        const togglePage = () => {
+            selected.value = allOnPageSelected.value
+                ? selected.value.filter((code) => !pageCodes.value.includes(code))
+                : [...new Set([...selected.value, ...pageCodes.value])];
+        };
+        watch(() => [props.filters.tab, props.documents.current_page, props.filters.search], () => {
+            selected.value = [];
+        });
+
+        /** Selecting is offered on the live tabs only: the trash has its own two answers. */
+        const selecting = computed(() => !viewingDeleted.value);
+
+        const labelSheet = () => {
+            window.location.href = '/documents/labels?codes=' + encodeURIComponent(selected.value.join(','));
+        };
+
+        const bulkWithdrawing = ref(false);
+        const bulkCode = ref('');
+        const bulkCodeValid = ref(false);
+        const bulkError = ref('');
+        const confirmBulkWithdraw = () => {
+            router.post('/documents/bulk-withdraw', { codes: selected.value, confirmation: bulkCode.value }, {
+                preserveScroll: true,
+                onSuccess: () => {
+                    bulkWithdrawing.value = false;
+                    selected.value = [];
+                    bulkCode.value = '';
+                    bulkCodeValid.value = false;
+                },
+                onError: (errors) => { bulkError.value = errors.confirmation ?? 'That code did not match.'; },
+            });
+        };
+
         // ----------------------------------------------------------- tracking
         /*
          * The chooser, the code form, the scanner and the URL-vs-bare-code
@@ -441,6 +501,8 @@ export default defineComponent({
         };
 
         return {
+            allOnPageSelected, bulkCode, bulkCodeValid, bulkError, bulkWithdrawing, confirmBulkWithdraw,
+            isSelected, labelSheet, selected, selecting, togglePage, toggleRow,
             act, activeFilters, applyFilters, closeTracking, confirmDelete, confirmRestore, confirmPurge,
             deleting, deleteCode, deleteCodeValid, deleteError, restoring, purging, purgeError, viewingDeleted,
             filtering, filters, formatTimestamp, load,
@@ -514,9 +576,44 @@ export default defineComponent({
                     which is the honest answer — a register row is four facts
                     and none of them is the one to drop.
                 -->
+                <!--
+                    What to do with the batch.
+
+                    It appears only when something is chosen, and it states
+                    the count rather than saying "selected items": a bar that
+                    is permanently there is chrome, and one that will not say
+                    how many it is about is the bar somebody withdraws
+                    twenty documents from by accident.
+
+                    Each action is gated on the grant that names it, and the
+                    server checks every one again per document, because a
+                    button a page merely hides is a rule only the page keeps.
+                -->
+                <div v-if="selecting && selected.length" data-tour="documents-bulk" class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 p-3">
+                    <p class="text-sm font-bold text-[#07559e]">{{ selected.length }} chosen</p>
+                    <span class="flex flex-wrap gap-2">
+                        <button type="button" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50" @click="labelSheet">
+                            <i class="fa-solid fa-print" aria-hidden="true"></i>Print labels
+                        </button>
+                        <button v-if="can.delete" type="button" class="inline-flex items-center gap-2 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-50" @click="bulkWithdrawing = true">
+                            <i class="fa-solid fa-trash" aria-hidden="true"></i>Withdraw
+                        </button>
+                    </span>
+                    <button type="button" class="ml-auto text-sm font-semibold text-slate-500 underline-offset-2 hover:underline" @click="selected = []">Clear</button>
+                </div>
+
                 <table class="w-full min-w-[56rem] table-fixed text-left">
                     <thead class="border-y border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                         <tr>
+                            <!-- The batch column. It is a column rather than
+                                 a mode the reader turns on, because a mode is
+                                 a second state to be in and the checkbox says
+                                 everything the mode would. It is absent on
+                                 the Deleted tab, where the two answers are
+                                 already restore and erase. -->
+                            <th v-if="selecting" class="w-[3rem] px-4 py-4">
+                                <input type="checkbox" class="h-4 w-4 rounded border-slate-300" :checked="allOnPageSelected" :aria-label="allOnPageSelected ? 'Clear this page' : 'Select this page'" @change="togglePage" />
+                            </th>
                             <th class="px-4 py-4">Title</th>
                             <!-- The code and the type in one column: the
                                  code names the document and the type says
@@ -546,6 +643,12 @@ export default defineComponent({
                             class="group/level border-b border-b-slate-100 border-l-[3px]"
                             :class="[accent(document.visibility), viewingDeleted ? 'opacity-70' : 'cursor-pointer']"
                             @click="openRow($event, document)">
+                            <!-- @click.stop: the row itself opens the
+                                 document, and a checkbox that also opened it
+                                 would make choosing a batch impossible. -->
+                            <td v-if="selecting" class="px-4 py-4" @click.stop>
+                                <input type="checkbox" class="h-4 w-4 rounded border-slate-300" :checked="isSelected(document)" :aria-label="'Select ' + document.title" @change="toggleRow(document)" />
+                            </td>
                             <td class="px-4 py-4">
                                 <!--
                                     Capped and ellipsised, not wrapped.
@@ -791,7 +894,7 @@ export default defineComponent({
                             </td>
                         </tr>
                         <tr v-if="documents.data.length === 0">
-                            <td colspan="4" class="px-4 py-12 text-center text-slate-500">
+                            <td :colspan="selecting ? 5 : 4" class="px-4 py-12 text-center text-slate-500">
                                 <span v-if="filters.tab === 'shared'">Nothing has been shared with you yet.</span>
                                 <span v-else-if="filters.tab === 'deleted'">Nothing withdrawn. Documents you delete wait here until you restore them.</span>
                                 <span v-else-if="filters.tab === 'mine'">You have not uploaded any documents yet.</span>
@@ -948,6 +1051,34 @@ export default defineComponent({
                 purpose="withdraw"
                 :error="deleteError"
                 @update:valid="deleteCodeValid = $event" />
+        </ConfirmActionModal>
+
+        <!--
+            The batch withdrawal, confirmed exactly as the single one is.
+
+            One code for the act rather than one per document: the code is
+            the reader's deliberate "yes, this", and twenty dialogs is the
+            work this removes. The sentence states the count, because the
+            people a withdrawal reaches are not on screen and the number of
+            them is the thing being decided.
+        -->
+        <ConfirmActionModal
+            :open="bulkWithdrawing"
+            :processing="processing"
+            :title="'Withdraw ' + selected.length + ' document' + (selected.length === 1 ? '' : 's') + '?'"
+            message="Each one comes off the register and stops opening for everybody it is shared with. Their files go to the trash with them, their trails stay on record, and the Deleted tab brings both back. Anything in the batch that is not yours is left alone."
+            confirm-label="Withdraw them"
+            :confirm-disabled="!bulkCodeValid"
+            tone="danger"
+            icon="fa-solid fa-trash"
+            @close="bulkWithdrawing = false"
+            @confirm="confirmBulkWithdraw">
+            <ConfirmationCodeField
+                v-model="bulkCode"
+                :active="bulkWithdrawing"
+                purpose="withdraw"
+                :error="bulkError"
+                @update:valid="bulkCodeValid = $event" />
         </ConfirmActionModal>
 
         <!--

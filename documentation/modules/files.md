@@ -441,6 +441,60 @@ Both go to **where the editor was opened from**, and neither is the server's fir
 
 > **Trap.** A return target is a **redirect**, and a redirect taken from the request is an open redirect unless the server narrows it. `safeReturn()` accepts one leading slash and no second one and no backslash, which rules out `//host` — protocol-relative, reads as a path and is not one — a scheme, and a path separator enough user agents accept. Anything else falls back to `returnUrl()`. The narrowest rule that accepts the paths this application generates is the one least likely to be widened by accident later.
 
+## Duplicates
+
+`App\Services\Files\DuplicateFinder` reads `files.checksum`, which every upload has carried since the file manager shipped and nothing read.
+
+- **Where it is said matters more than the screen.** A duplicate is reported on the upload's own success message and on the tracked upload's success page, at the moment somebody could still delete one. `/files/duplicates` is for what is already there.
+- **Ordered by what deleting the extras would recover** (`max(size) × (count − 1)`), not by count: a hundred copies of a 2 KB signature matter less than two copies of a 400 MB video.
+- **Every match goes through `scopeVisible()`.** A checksum match across storage somebody cannot read would tell them a file of theirs exists in a division they have no access to — a disclosure arrived at sideways. `files.manage` widens it to everyone via `?scope=everyone`.
+- **No new permission.** The page is behind `files.read`, because what it lists is what the listing would list.
+- `NAMED` bounds how many files a group quotes; the rest is a count.
+- Nothing is deleted from the screen: which copy to keep is a judgement about the office.
+
+## Searching contents
+
+`file_texts` holds the words inside one version of one file. `App\Services\Files\TextExtractor` reads them; `App\Services\Files\TextIndex` writes and searches them.
+
+| Extension | Read by | `source` |
+| --- | --- | --- |
+| `text/*` (txt, md, csv…) | PHP | `plain` |
+| `.docx` | `word/document.xml` out of the zip | `word` |
+| `.xlsx`, `.xlsm` | PhpSpreadsheet, values only | `sheet` |
+| `.pdf` | `pdftotext` | `pdf` |
+| images, and a PDF `pdftotext` found nothing in | `tesseract` | `ocr` |
+
+- **A scanned PDF falls through to OCR.** `pdftotext` on a scanner's output returns whitespace; believing it would report the files an office has most of as having no text.
+- **Every extractor may fail, and a failure is "no text".** Nothing here may assume a toolchain. `setup:doctor` → *Searching contents* reports which programs are present and names what is unsearchable without them.
+- **Bounded on the way in**: `MAX_BYTES` read, `MAX_CHARACTERS` kept.
+- **Never interpreted.** Text in, text stored, text searched, text interpolated. External programs take an argument list, never a shell string.
+- **Indexed beside the thumbnail**, at each caller (`FileManager`, `FileVersionService`, `DocumentRegistrar`) rather than inside `FileStorage` — `TextIndex` depends on `FileStorage`, so that would be a container cycle. The whole call is wrapped.
+- **One row per `(file_id, version)`**, so a replacement adds rather than overwrites.
+- **The search clause lives inside `File::scopeMatching()` and `Document::scopeMatching()`**, so it only ever widens within rows the caller's access rules already allowed. `AccessResolver` has never heard of a `file_texts` row.
+- `php artisan files:index-text --apply` backfills a store that predates the feature; `--force` re-reads indexed versions, for after an extractor or a program is added.
+
+### Traps
+
+- `FileTypes::group()` answers `images`, plural. `image` matches nothing.
+- `like`, not `MATCH … AGAINST`: a full-text predicate matches whole words against a stop list and a minimum length, so `PTRI-2026` and three-letter acronyms would return nothing. The index is on the column for ordering; the predicate is substring.
+
+## Storage allowances
+
+`App\Services\Files\StorageQuota` is the one answer to both "what may this account occupy" and "what does it occupy now".
+
+**The ceiling.** `users.storage_quota_bytes` when it is not null, otherwise `upload_settings.default_quota_bytes`. Zero means *no ceiling* in both places. The account column is nullable rather than zero-defaulted so that a real `0` there can mean "this one account is unbounded" — an override the office default must not be able to overrule.
+
+**The usage.** The sum of `files.size_bytes` **including trashed rows**, plus every `file_versions.size_bytes` belonging to those files. Both halves are deliberate: a trash that did not count would make deleting the way round a quota, and nothing prunes a version by design, so versions are bytes only this account's history keeps alive. The refusal message says so, because the trash is usually where somebody's room has gone and only they can empty it.
+
+**Where it is enforced.** `FileStorage::store()`, `copy()`, `putVersion()` and `copyVersionForward()` — every path that puts new bytes on the disk — each *before* the transaction opens, so a refusal writes nothing. It throws `ValidationException`, like `UploadPolicy`, because the file is permitted and simply will not fit. A replacement is charged to the **file's** owner, not to whoever replaced it.
+
+**Where it is shown.** `StorageAllowance`, one component, on My Files, the account's Security tab and the Users form. Every figure arrives pre-formatted from `summaryFor()`, so no screen can round differently from the refusal. An account with no ceiling draws no bar.
+
+### Traps
+
+- A mass `UploadSetting::query()->update(...)` fires no model events, so the policy's cache-busting `saved` hook never runs and `current()` keeps answering with the row it already read. Update through the model.
+- `usedBy()` reaches `file_versions` by `whereIn` over the owner's file ids rather than by `whereHas`, because the relation applies the file's soft-delete scope and would drop exactly the versions a trashed file consists of.
+
 ## Testing
 
 `Storage::fake('documents')` **and** `Storage::fake('public')` in `setUp()`: the first for the real path, the second so a legacy-path read in a test cannot reach the real filesystem.

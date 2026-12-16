@@ -167,7 +167,10 @@ export default defineComponent({
                         <p v-if="documentTitleOf(file)" class="mt-1 truncate text-xs text-slate-500" :title="file.display_name || file.name">
                             <i class="fa-solid fa-paperclip mr-1 text-slate-400" aria-hidden="true"></i>{{ file.display_name || file.name }}
                         </p>
-                        <p class="mt-1 truncate text-xs text-slate-500">{{ readableSize(file.size) }}<span v-if="!file.is_mine"> · {{ file.owner_name }}</span></p>
+                        <p v-if="file.text_match" class="mt-1 truncate text-xs text-slate-500" :title="file.text_match.excerpt">
+                            <i class="fa-solid fa-magnifying-glass mr-1 text-slate-400" aria-hidden="true"></i>{{ file.text_match.excerpt }}
+                        </p>
+                        <p class="mt-1 truncate text-xs text-slate-500">{{ readableSize(file.size) }}<span v-if="!file.is_mine"> · {{ file.owner_name }}</span><span v-if="file.text_match && file.text_match.source === 'ocr'" class="font-semibold text-amber-600"> · read by OCR</span></p>
                     </button>
                     <div class="mt-auto flex min-h-7 flex-wrap items-center gap-1.5">
                         <!-- A tracked file is a document. Linking to it is the

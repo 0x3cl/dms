@@ -107,7 +107,10 @@ class FileStorage
 
     public const DISK = 'documents';
 
-    public function __construct(private readonly FilePathFactory $paths) {}
+    public function __construct(
+        private readonly FilePathFactory $paths,
+        private readonly StorageQuota $quota,
+    ) {}
 
     public function disk(): Filesystem
     {
@@ -124,6 +127,15 @@ class FileStorage
      */
     public function store(UploadedFile $upload, Folder $folder, User $owner, string $source = 'upload'): File
     {
+        /*
+         * The quota is asserted here rather than in each controller because
+         * this is the one place every byte of a new file is written — an
+         * upload, an archive entry and a tracked filing all arrive through it,
+         * and a check per door is how the fourth door ends up without one. It
+         * runs before the transaction opens, so a refusal writes nothing.
+         */
+        $this->quota->assertCanStore($owner, (int) ($upload->getSize() ?: 0));
+
         return DB::transaction(function () use ($upload, $folder, $owner, $source): File {
             $extension = strtolower($upload->getClientOriginalExtension());
             $originalName = $upload->getClientOriginalName();
@@ -170,6 +182,11 @@ class FileStorage
      */
     public function copy(File $file, Folder $target, User $owner): File
     {
+        // A copy is new bytes under a new owner, so it is bounded like any
+        // other write — otherwise taking a copy out of a shared folder would be
+        // the way around a quota.
+        $this->quota->assertCanStore($owner, (int) $file->size_bytes);
+
         return DB::transaction(function () use ($file, $target, $owner): File {
             $copy = File::create([
                 'user_id' => $owner->id,
@@ -223,6 +240,16 @@ class FileStorage
      */
     public function putVersion(File $file, UploadedFile $upload, int $version): array
     {
+        /*
+         * A replacement adds bytes rather than swapping them: nothing prunes a
+         * version, so version 2 is version 1 plus the new file. It is charged
+         * to the **file's** owner and not to whoever is replacing it, because
+         * the bytes stay in that account's storage.
+         */
+        if ($file->owner) {
+            $this->quota->assertCanStore($file->owner, (int) ($upload->getSize() ?: 0), 'file');
+        }
+
         $extension = strtolower($upload->getClientOriginalExtension());
         $path = $this->paths->forVersion($file, $version, $extension);
 
@@ -251,6 +278,10 @@ class FileStorage
      */
     public function copyVersionForward(File $file, FileVersion $source, int $version): array
     {
+        if ($file->owner) {
+            $this->quota->assertCanStore($file->owner, (int) $source->size_bytes, 'file');
+        }
+
         $path = $this->paths->forVersion($file, $version, (string) $source->extension);
 
         $this->disk()->writeStream($path, $this->disk()->readStream($source->storage_path));

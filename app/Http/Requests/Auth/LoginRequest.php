@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\SignInAttempt;
+use App\Models\User;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -66,8 +68,29 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->credentials(), $this->boolean('remember'))) {
+        $credentials = $this->credentials();
+
+        if (! Auth::attempt($credentials, $this->boolean('remember'))) {
             RateLimiter::hit($this->throttleKey());
+
+            /*
+             * The failure is recorded, and the account is resolved only to
+             * attach the row to it.
+             *
+             * This is the one place in the sign-in path that looks an
+             * identifier up without a password, and it is deliberately
+             * *after* the refusal: the answer is already decided, so it
+             * cannot change what the person is told and cannot become a
+             * timing difference between an identifier that exists and one
+             * that does not. A row with a null `user_id` is the interesting
+             * one — somebody trying identifiers this office never issued.
+             */
+            SignInAttempt::record(
+                $this,
+                (string) $this->input('login'),
+                succeeded: false,
+                user: $this->accountFor($credentials),
+            );
 
             throw ValidationException::withMessages([
                 'login' => trans('auth.failed'),
@@ -75,6 +98,8 @@ class LoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
+
+        SignInAttempt::record($this, (string) $this->input('login'), succeeded: true, user: Auth::user());
     }
 
     /**
@@ -94,6 +119,24 @@ class LoginRequest extends FormRequest
         $field = filter_var($login, FILTER_VALIDATE_EMAIL) ? 'email' : 'employee_id';
 
         return [$field => $login, 'password' => (string) $this->input('password')];
+    }
+
+    /**
+     * The account a refused attempt was aimed at, if there is one.
+     *
+     * Never used to decide anything: the refusal has already been issued by
+     * the time this is called, and the message it carries names neither
+     * column. It exists so a person reading their own sign-in history can
+     * see the attempts that failed against their account, which is the whole
+     * point of recording them.
+     *
+     * @param  array<string, string>  $credentials
+     */
+    private function accountFor(array $credentials): ?User
+    {
+        $field = array_key_exists('email', $credentials) ? 'email' : 'employee_id';
+
+        return User::query()->where($field, $credentials[$field])->first();
     }
 
     /**

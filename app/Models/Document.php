@@ -530,6 +530,18 @@ class Document extends Model
                 ->where('title', 'like', "%{$term}%")
                 ->orWhere('code', 'like', "%{$term}%")
                 ->orWhere('file_name', 'like', "%{$term}%")
+                /*
+                 * And what the document says. The register is the screen
+                 * somebody searches when they remember a phrase and not a code,
+                 * which is the whole case for indexing contents at all — a
+                 * title and a tracking code are both things you have to know
+                 * already.
+                 */
+                ->orWhereExists(fn ($exists) => $exists
+                    ->selectRaw('1')
+                    ->from('file_texts')
+                    ->whereColumn('file_texts.file_id', 'documents.file_id')
+                    ->where('file_texts.body', 'like', "%{$term}%"))
         ));
     }
 }

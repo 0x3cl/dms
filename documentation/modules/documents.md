@@ -436,6 +436,50 @@ Input is bounded at 64 characters and **truncated rather than refused with a 422
 
 > **Trap.** The scanner is mounted only while that method is chosen in the modal, so `QrScanner`'s `onBeforeUnmount` releases the camera when the modal closes. Rendering it eagerly behind a `v-show` would hold the camera open for as long as the page was.
 
+## Batches on the register
+
+- **Selection is by tracking code**, so it survives a sort, and it is cleared by a tab, page or search change — a selection carried across a filter is a set whose contents nobody can still see. The Deleted tab offers none.
+- **One confirmation code for the whole batch.** The code exists because the people a withdrawal reaches are not in the room, and that is one fact about one decision however many documents it covers.
+- `destroyOne()` was extracted from `destroy()` so single and batch are the same work, file included. Each document is still judged on its own `owns()`; a batch holding one that is not yours withdraws the rest and reports the count it could not take.
+- **Bulk tagging carries `documents.share`**, not `documents.delete`, and goes through `DocumentRegistrar::tag()` so the revoked-stamp clearing and the unique index are handled where they live. Notifications go out after the commit.
+
+## Printable label sheets
+
+`GET /documents/labels?codes=…` renders a grid of `QrLabelService::svg()` labels: 2.5in cells, `break-inside: avoid`, `@media print` taking the chrome off, and **no `AdminShell`** — a sidebar is not something anybody wants printed around a sheet of labels. It does not open the print dialog itself.
+
+Two refusals: `MAX` bounds a sheet, and the codes are filtered to the **viewer's own uploads**, with unowned ones dropped silently and reported as a count only — a label encodes a public document's share link, so saying *which* codes were not theirs would be a way to ask the register what exists. Same reasoning as `downloadQr()` answering 404 rather than 403.
+
+## Marking a document received from a scan
+
+`viewByCode()` ships `scanned` when the page was reached from the scanner or a label, and the page draws a green strip with **Mark received** beside it. It posts the same `DocumentAction::Received` through the same endpoint as the Log action form — a shorter path to the one way of recording a receipt, not a second way. `postable()` is unchanged, so a download still cannot be claimed by a client.
+
+## Exporting the download register
+
+`DocumentController::exportDownloadLogs()` asks `downloadLogQuery()`, the same builder the screen asks, and streams through `App\Support\CsvStream`. There is no `*.export` permission: reading a report and keeping a copy of what you just read are not two grants. Reached with a plain `<a href>`, never `router.visit`.
+
+## Importing an existing register
+
+`php artisan documents:import-register <path>` brings in an office's paper register: a CSV with a heading row, `code` and `title` required, `type`, `uploader`, `visibility`, `uploaded_at` and `remarks` optional.
+
+- **Headings are matched by name**, never by position, and a UTF-8 BOM is stripped — Excel writes one, and without that the first column is unmatchable, which reads as a missing `code`.
+- **An imported entry has no file.** `file_id` is null and `file_path` empty, which is the same state a purged document reaches: a register entry recording what was filed, in a cabinet somewhere.
+- **The tracking code comes from the sheet**, because it is printed on the folder. `TrackingCodeService` then continues the series from it — the self-correcting half of that design used for what it was built for.
+- **The trail row carries the sheet's own date**, not the import's.
+- **A dry run unless given `--apply`**, and one bad row is reported and skipped rather than fatal, so the sheet's problems come back together.
+- **An unrecognised access level is refused, not defaulted to public** — that is the one field where tolerance would be a disclosure. An unknown type or employee ID is refused for the narrower reason that `type` and `uploader_name` are the snapshots every later screen reads.
+
+## Related documents
+
+`document_relations` says that one document replies to, supersedes, attaches to or relates to another; `App\Services\Documents\DocumentRelations` is the only writer and the only reader.
+
+- **Directed, read from both ends.** One row renders as "Replies to" on the near document and "Replied to by" on the far one. `DocumentRelation::inverseLabel()` is declared, not derived — the inverse of "attaches to" is "has attachment".
+- **Resolved per row.** Every far document goes through `AccessResolver` before it is rendered. A reader who may not open it is told its tracking code and the kind of relation and nothing else: no title, no uploader, no type. The code stays because it is what somebody quotes to ask for access.
+- **One voice for both refusals.** An unknown tracking code and one belonging to a document this person cannot see answer identically, or the field becomes a way to enumerate live codes.
+- **Idempotent.** Relating an already-related pair the same way returns early and writes no second pair of trail rows.
+- **Both trails.** `DocumentAction::Related` at each end, `Unrelated` when it is removed. A superseded document carries a banner naming what replaced it.
+- **Who.** Only the document's own uploader (the resolver's `FileAbility::Manage`); the far document need only be readable.
+- Both foreign keys `cascadeOnDelete`: half a relation is a sentence about a document that is gone, and the trail rows already record that it happened.
+
 ## Scanning
 
 `QrScanner.js` wraps `html5-qrcode` and **stops the stream in `onBeforeUnmount`**.

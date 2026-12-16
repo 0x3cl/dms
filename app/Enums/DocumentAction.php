@@ -126,6 +126,26 @@ enum DocumentAction: string
      */
     case Commented = 'commented';
 
+    /**
+     * This document was linked to another, or the link was taken back.
+     *
+     * **On both documents**, and that is what makes it worth a case rather
+     * than a remark on one of them. A relation is one stored row and two
+     * sentences — "supersedes that" and "superseded by this" — and a reader
+     * of the superseded document who is never told is exactly the reader the
+     * relation exists for: they are holding something the office has since
+     * replaced.
+     *
+     * It discloses the other document's **tracking code and nothing else**,
+     * which is the same line the refusal page draws. A code is the handle
+     * somebody quotes to ask; a title is the disclosure.
+     *
+     * Never postable: a client claiming two documents are related does not
+     * relate them, and the row is written beside the one that does.
+     */
+    case Related = 'related';
+    case Unrelated = 'unrelated';
+
     public function label(): string
     {
         return match ($this) {
@@ -144,6 +164,8 @@ enum DocumentAction: string
             self::ViewerRemoved => 'Viewer removed',
             self::FileReplaced => 'File replaced',
             self::Commented => 'Commented',
+            self::Related => 'Linked to another document',
+            self::Unrelated => 'Link to another document removed',
         };
     }
 
@@ -166,6 +188,8 @@ enum DocumentAction: string
             self::ViewerRemoved => 'fa-solid fa-user-slash',
             self::FileReplaced => 'fa-solid fa-arrow-up-from-bracket',
             self::Commented => 'fa-solid fa-comment',
+            self::Related => 'fa-solid fa-link',
+            self::Unrelated => 'fa-solid fa-link-slash',
         };
     }
 
@@ -197,7 +221,12 @@ enum DocumentAction: string
             // The same blue as an upload, because it is one: new bytes
             // arriving under an existing code.
             self::FileReplaced => 'bg-sky-100 text-[#07559e]',
-            self::LinkRevoked, self::ViewerRemoved => 'bg-rose-100 text-rose-600',
+            // Relating two documents is a statement about the record rather
+            // than a hand-off, so it takes the amber of a reversal's
+            // neighbour rather than the violet of giving somebody access:
+            // nobody gains a reading from it.
+            self::Related => 'bg-amber-100 text-amber-600',
+            self::LinkRevoked, self::ViewerRemoved, self::Unrelated => 'bg-rose-100 text-rose-600',
             // Violet with the other act of communication: a comment is
             // somebody addressing the document's readers, which is what a
             // link share is too.

@@ -87,6 +87,21 @@ export default defineComponent({
         linkToken: { type: String, default: null },
         actions: { type: Array, default: () => [] },
         /**
+         * Whether this reader arrived by scanning the printed label.
+         *
+         * The one context in which the application can be fairly sure the
+         * person is holding the document — so the acknowledgement, which is
+         * the fact only they can assert, is offered in one tap rather than
+         * three clicks deep behind Log action. Set by the server from the
+         * lookup's method, never by the page.
+         */
+        scanned: { type: Boolean, default: false },
+        /** What this document stands to, both directions, as this reader may see it. */
+        relations: { type: Array, default: () => [] },
+        relationKinds: { type: Array, default: () => [] },
+        /** The one relation that changes how the document itself reads. */
+        supersededBy: { type: Object, default: null },
+        /**
          * The document's access level as the server describes it —
          * `{value, label, description, tone, linkable}`. The page branches on
          * `linkable` rather than on the level's name, so a level added later is
@@ -1095,9 +1110,55 @@ export default defineComponent({
             },
         });
 
+        /*
+         * The acknowledgement, in one tap.
+         *
+         * The same endpoint, the same enum and the same validation as the
+         * dialog — this is a shortcut through one form, not a second way to
+         * write a trail row. Its own form instance so a half-typed remark in
+         * the dialog is not posted by it, and so the two buttons cannot share
+         * a `processing` flag.
+         *
+         * Nothing refuses a second one: a document reaches the same person as
+         * paper on Monday and as a re-sent copy on Friday, and the two rows
+         * carry different timestamps. See CLAUDE.md on why the old
+         * once-per-person rule was removed.
+         */
+        /*
+         * Relating this document to another, by tracking code.
+         *
+         * By code and not by a picker, deliberately: a picker over the
+         * register would list every document this reader may open, which is
+         * a browse of the office's filing to answer a question somebody
+         * already knows the answer to — they are holding the other document
+         * or looking at its label. The code is what they have.
+         */
+        const relating = ref(false);
+        const relateForm = useForm({ code: '', kind: props.relationKinds[0]?.value ?? 'relates_to' });
+        const submitRelation = () => relateForm.post('/documents/' + props.document.id + '/relations', {
+            preserveScroll: true,
+            onSuccess: () => { relateForm.reset('code'); relating.value = false; },
+        });
+        const unrelate = (relation) => router.delete('/documents/' + props.document.id + '/relations/' + relation.id, {
+            preserveScroll: true,
+        });
+
+        const receiveForm = useForm({ document_id: props.document.id, action: 'received', remarks: '' });
+        const canAcknowledge = computed(() => props.actions.some((option) => option.value === 'received'));
+        const acknowledged = ref(false);
+        const markReceived = () => receiveForm.post('/document/log', {
+            preserveScroll: true,
+            onSuccess: () => { acknowledged.value = true; },
+        });
+
         return {
+            relating, relateForm, submitRelation, unrelate,
+            acknowledged,
             backHref: registerHref(),
+            canAcknowledge,
             copied,
+            markReceived,
+            receiveForm,
             copyLink,
             defaultAbility,
             link,
@@ -1164,6 +1225,48 @@ export default defineComponent({
     <Head :title="document.title" />
     <AdminShell active="documents" :title="document.title">
         <div class="space-y-5">
+            <!--
+                Scanned the label, so the person is almost certainly holding
+                the document. The acknowledgement is the one fact in this
+                application nobody but them can assert, and until now it was
+                three clicks deep behind Log action — on a screen reached by
+                pointing a camera at a folder, which is the moment the answer
+                is known.
+
+                It is an offer and never an assumption: nothing is recorded
+                by arriving here. After it is taken the strip states what was
+                written rather than disappearing, because a prompt that
+                vanishes leaves somebody wondering whether the tap landed.
+            -->
+            <!--
+                The one relation that changes how this document should be
+                read. At the top, because a reader acting on a superseded
+                document is the reader this exists for, and a panel further
+                down is a panel they may not reach.
+
+                The far document's title is shown only where the server said
+                it may be: a code with no title means the replacement exists
+                and is not open to this reader, which is still the thing they
+                need to know.
+            -->
+            <div v-if="supersededBy" class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                <p class="flex items-center gap-3 text-sm font-semibold text-amber-800">
+                    <i class="fa-solid fa-triangle-exclamation text-lg" aria-hidden="true"></i>
+                    <span>This document has been superseded by {{ supersededBy.title || supersededBy.code }}<span v-if="supersededBy.title"> ({{ supersededBy.code }})</span>.</span>
+                </p>
+                <Link v-if="supersededBy.readable" :href="'/documents/view/' + supersededBy.code" class="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-sm font-bold text-amber-800 transition hover:bg-amber-100">Open the newer one</Link>
+            </div>
+
+            <div v-if="scanned && isAuthenticated && !viaLink && canAcknowledge" class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                <p class="flex items-center gap-3 text-sm font-semibold text-emerald-800">
+                    <i class="fa-solid fa-qrcode text-lg" aria-hidden="true"></i>
+                    <span v-if="acknowledged">Recorded. This document's trail now says it reached you.</span>
+                    <span v-else>You scanned this label. Record that the document has reached you?</span>
+                </p>
+                <button v-if="!acknowledged" type="button" :disabled="receiveForm.processing" class="inline-flex shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60" @click="markReceived">
+                    <i class="fa-solid fa-check" aria-hidden="true"></i>{{ receiveForm.processing ? 'Recording…' : 'Mark received' }}
+                </button>
+            </div>
             <Card>
                 <!--
                     A flex-1 heading column with a zero minimum, which is what
@@ -1452,12 +1555,73 @@ export default defineComponent({
                          title, the type and who is tagged, the other changes
                          the document itself and writes a new version. -->
                     <a v-if="editorUrl" :href="editorUrl" @click="rememberEditorOrigin(editorUrl)" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-file-pen" aria-hidden="true"></i>Edit contents</a>
+                    <!-- The acknowledgement, in one tap. It is the one entry
+                         in that dialog's list that is almost always what
+                         somebody came to record, and the only fact in this
+                         application that nobody but the reader can assert. -->
+                    <button v-if="isAuthenticated && !viaLink && canAcknowledge" type="button" :disabled="receiveForm.processing" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60" data-tour="document-receive" @click="markReceived"><i class="fa-solid fa-hand-holding-hand" aria-hidden="true"></i>{{ receiveForm.processing ? 'Recording…' : 'Mark received' }}</button>
                     <button v-if="isAuthenticated && !viaLink" type="button" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-log" @click="logging = true"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Log action</button>
                     <button v-if="!viaLink" type="button" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-qr" @click="showingQr = true"><i class="fa-solid fa-qrcode" aria-hidden="true"></i>QR Tracker</button>
                     <button v-if="can.link" type="button" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-share" @click="openSharing"><i class="fa-solid fa-link" aria-hidden="true"></i>{{ link ? 'Manage link' : 'Share by link' }}</button>
                     <template v-if="can.manage">
                         <Link :href="'/documents/' + document.id + '/edit'" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-pen" aria-hidden="true"></i>Edit details</Link>
                     </template>
+                </div>
+
+                <!--
+                    Related documents, in both directions.
+
+                    One list and not two: a reader wants "what else is this
+                    connected to", and splitting it into things this document
+                    points at and things that point here is a distinction
+                    about where a row is stored rather than about what it
+                    means. Each row carries its own sentence, which is what
+                    makes one list legible — "Supersedes" and "Superseded by"
+                    are both in it and neither is ambiguous.
+
+                    A row the reader may not open shows its code and no
+                    title, because the code is what they quote to ask and the
+                    title is the disclosure.
+                -->
+                <div v-if="!viaLink && (relations.length || can.manage)" data-tour="document-relations" class="mt-7 border-t border-slate-200 pt-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <h3 class="text-sm font-bold uppercase tracking-wide text-slate-900">Related documents</h3>
+                        <button v-if="can.manage" type="button" class="text-sm font-semibold text-[#07559e] underline-offset-2 hover:underline" @click="relating = !relating">
+                            {{ relating ? 'Cancel' : 'Link another document' }}
+                        </button>
+                    </div>
+
+                    <form v-if="relating && can.manage" class="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-4" @submit.prevent="submitRelation">
+                        <label class="min-w-[11rem] flex-1">
+                            <span class="text-xs font-semibold text-slate-700">This document…</span>
+                            <select v-model="relateForm.kind" class="field">
+                                <option v-for="kind in relationKinds" :key="kind.value" :value="kind.value">{{ kind.label }}</option>
+                            </select>
+                        </label>
+                        <label class="min-w-[13rem] flex-1">
+                            <span class="text-xs font-semibold text-slate-700">Tracking code</span>
+                            <input v-model="relateForm.code" class="field" :class="{ 'border-rose-500': relateForm.errors.code }" placeholder="ABBR-YYYYMMDD-0001" />
+                            <p v-if="relateForm.errors.code" class="error">{{ relateForm.errors.code }}</p>
+                        </label>
+                        <button type="submit" :disabled="relateForm.processing" class="rounded-lg bg-[#00aeef] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#009bd8] disabled:opacity-60">
+                            {{ relateForm.processing ? 'Linking…' : 'Link' }}
+                        </button>
+                    </form>
+
+                    <ul class="mt-4 divide-y divide-slate-100">
+                        <li v-for="relation in relations" :key="relation.id + '-' + relation.label" class="flex flex-wrap items-center justify-between gap-3 py-3">
+                            <span class="min-w-0">
+                                <span class="block text-xs font-bold uppercase tracking-wide text-slate-400">{{ relation.label }}</span>
+                                <component :is="relation.readable ? 'Link' : 'span'" :href="relation.readable ? '/documents/view/' + relation.code : null" class="block truncate font-semibold" :class="relation.readable ? 'text-slate-800 hover:text-[#07559e]' : 'text-slate-500'">
+                                    {{ relation.title || relation.code }}
+                                </component>
+                                <span v-if="relation.title" class="block text-xs text-slate-500">{{ relation.code }}</span>
+                                <span v-else class="block text-xs text-slate-400">Not open to you</span>
+                            </span>
+                            <button v-if="can.manage" type="button" class="shrink-0 text-sm font-semibold text-rose-600 underline-offset-2 hover:underline" @click="unrelate(relation)">Remove</button>
+                        </li>
+                        <li v-if="!relations.length" class="py-6 text-center text-sm text-slate-500">Nothing linked yet.</li>
+                    </ul>
                 </div>
 
                 <!-- ------------------------------------------------- share links -->

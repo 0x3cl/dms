@@ -65,6 +65,8 @@ screen stops being read.
 | Storage and PHP | **one check per required directory** — the documents and public disk roots, `storage/framework/{cache,sessions,views}`, `storage/logs`, `bootstrap/cache`, and the backup root (optional) — the `public/storage` link **and where it points**, a write probe on the `documents` disk, and the `gd`, `zip` and `fileinfo` extensions |
 | Database | connection; pending migrations; document types; the SUPERADMIN role; an upload policy row (optional) |
 | Realtime | Reverb configured; Reverb answering on its port — both optional |
+| Email | a mailer is configured; it reaches somebody rather than the log; how many accounts have an address and have not turned email off — all optional |
+| Searching contents | `pdftotext`; `tesseract`; whether any stored file has been read — all optional |
 | Backups | `BackupPrerequisites::all()` verbatim, plus the Drive account — all optional |
 | Frontend assets | `public/build/manifest.json`, or the Vite dev server |
 
@@ -72,6 +74,16 @@ screen stops being read.
 two screens come to disagree about one server. Its four checks are required on the Backups page and
 optional here, which is the audience rule — an office that has not set backups up is not a broken
 install, and the Backups page is where somebody who wants one is told what it needs.
+
+The Email group is optional throughout, and that is the honest answer rather than a lenient one:
+every notification is written to the bell and broadcast whatever happens there, so an install with
+no mailer is configured differently, not broken. Its first two checks are asked of
+`App\Support\Notifier` — which is also what decides whether the `mail` channel is used — so the
+screen cannot report something different from what the send does. The third counts accounts rather
+than configuration, because a perfectly configured mailer with nobody to write to is the failure
+that looks like success.
+
+The Searching contents group is optional for the same shape of reason, and its detail lines are the point of it. `.docx`, `.xlsx` and plain text are read in PHP and need nothing installed, so an install with neither program still searches most of its store — what is lost is *named*, because "search does not work" is a complaint nobody can act on and "no PDF has been read because poppler-utils is not installed" is one anybody can. The third check catches the ordinary mistake: both programs present and `files:index-text` never run, so the store that existed before the feature is invisible to every search.
 
 ## The directories are one check each, named by path
 

@@ -76,6 +76,21 @@ Schedule::command('backups:prune')
  * worker is running is a worker doing something. The scheduler's is written
  * here, directly, for the same reason read the other way round.
  */
+/*
+ * Chase what nobody else can clear.
+ *
+ * Weekly rather than daily, and on a Monday morning: the acknowledgement is
+ * somebody's own act, so the reminder is a prompt at the start of a working
+ * week and not a thing that arrives while they are reading yesterday's. The
+ * command refuses to chase the same person about the same document twice
+ * inside its window whatever the schedule says — see RemindUnacknowledged,
+ * where the window lives, because a schedule and a guard disagreeing about
+ * how often somebody is asked is how the guard stops being read.
+ */
+Schedule::command('documents:remind --apply')
+    ->weeklyOn(1, '08:00')
+    ->withoutOverlapping();
+
 Schedule::job(new RecordBackupHeartbeat)->everyMinute();
 
 Schedule::call(fn () => Cache::forever(BackupPrerequisites::SCHEDULER_HEARTBEAT, now()->timestamp))

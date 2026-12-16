@@ -17,6 +17,11 @@ class ProfileUpdateRequest extends FormRequest
      * `email` is optional here: an account signs in with its employee ID and
      * only needs an address to be able to reset its own password.
      *
+     * `email_notifications` is `sometimes`, not `nullable`: an unchecked
+     * switch posts `false`, and a request that simply omits the field — any
+     * caller written before it existed — must leave the preference alone
+     * rather than reset it.
+     *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
@@ -32,6 +37,7 @@ class ProfileUpdateRequest extends FormRequest
                 'max:255',
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
+            'email_notifications' => ['sometimes', 'boolean'],
         ];
     }
 }

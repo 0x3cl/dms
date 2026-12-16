@@ -44,6 +44,7 @@ const MODULES = [
     { key: 'documents', group: 'Documents', label: 'Documents', href: '/documents', icon: 'fa-solid fa-folder', permission: 'documents.read' },
     { key: 'files', group: 'Storage', label: 'My Files', href: '/files', icon: 'fa-solid fa-folder-tree', permission: 'files.read' },
     { key: 'files-browse', group: 'Storage', label: 'Browse Buckets', href: '/files/browse', icon: 'fa-solid fa-magnifying-glass', permission: 'files.manage' },
+    { key: 'files-duplicates', group: 'Storage', label: 'Duplicates', href: '/files/duplicates', icon: 'fa-solid fa-clone', permission: 'files.read' },
     { key: 'files-trash', group: 'Storage', label: 'Trash', href: '/files/trash', icon: 'fa-solid fa-trash-can', permission: 'files.delete' },
     { key: 'download-logs', group: 'Reports', label: 'Download Logs', href: '/admin/download-logs', icon: 'fa-solid fa-clock-rotate-left', permission: 'download-logs.read' },
     { key: 'activity-trails', group: 'Reports', label: 'Activity Trail', href: '/activity-trails', icon: 'fa-solid fa-list-check', permission: 'activity-trails.read' },

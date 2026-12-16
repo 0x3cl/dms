@@ -18,6 +18,7 @@ use App\Services\Access\AccessResolver;
 use App\Services\Access\AccessSource;
 use App\Services\Files\DocumentEditor;
 use App\Services\Files\FileManager;
+use App\Services\Files\StorageQuota;
 use App\Services\Files\UploadPolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -89,6 +90,7 @@ class FileManagerController extends Controller
          * about bytes: whether this file can be edited in place.
          */
         private readonly DocumentEditor $editor,
+        private readonly StorageQuota $quota,
     ) {}
 
     /** The signed-in user's own tree, plus what has been shared with them. */
@@ -110,6 +112,17 @@ class FileManagerController extends Controller
              * and the policy's refusal arrived only after the upload.
              */
             'limits' => app(UploadPolicy::class)->limits(),
+            /*
+             * What this account is using against its allowance. Shipped with
+             * the page rather than fetched, because it is drawn above the
+             * listing on arrival and a bar that appears a moment late reads as
+             * a number that changed.
+             *
+             * It is the **viewer's** own usage even while they are reading
+             * somebody else's storage: the figure answers "how much room do I
+             * have left", which is a fact about them and not about the folder.
+             */
+            'storage' => $this->quota->summaryFor($user),
             /*
              * For the recipient picker on the New folder dialog — the same
              * shape documents/form.js gets, so the component is the same one.
@@ -607,7 +620,15 @@ class FileManagerController extends Controller
             ->when($category, fn (Builder $query) => $category->scope($query))
             ->when($from, fn (Builder $query) => $query->where('created_at', '>=', $from))
             ->when($to, fn (Builder $query) => $query->where('created_at', '<=', $to))
-            ->with('owner:id,public_id,name');
+            ->with('owner:id,public_id,name')
+            /*
+             * Only while searching, and only then: a row that matched on its
+             * contents has to be able to say so, or it reads as a result the
+             * search returned for no reason. Eager-loaded rather than asked per
+             * row, because a page of twenty would otherwise be twenty queries
+             * for a line of text.
+             */
+            ->when($search !== '', fn (Builder $query) => $query->with('texts'));
 
         $folders = $this->access->scopeVisible(Folder::query(), $user)
             ->where(fn (Builder $query) => $query
@@ -635,7 +656,7 @@ class FileManagerController extends Controller
             'files' => $this->applySort($files, $sort, $direction)
                 ->paginate($entries)
                 ->withQueryString()
-                ->through(fn (File $file) => $this->filePayload($file, $user)),
+                ->through(fn (File $file) => $this->filePayload($file, $user, $search)),
             'folders' => $folders->orderBy('name')->get()
                 ->map(fn (Folder $child) => $this->folderCardPayload($child, $user)),
             'filters' => $this->filters($request),
@@ -915,7 +936,7 @@ class FileManagerController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function filePayload(File $file, User $user): array
+    private function filePayload(File $file, User $user, string $search = ''): array
     {
         $grant = $this->access->grant($user, $file);
 
@@ -1040,6 +1061,13 @@ class FileManagerController extends Controller
                 : null,
             'created_at' => $file->created_at,
             'updated_at' => $file->updated_at,
+            /*
+             * Why this row is in a search result, when the answer is not its
+             * name. `source` travels with the passage because text read out of
+             * a document and text guessed at by OCR are different claims, and a
+             * screen that quoted them identically would overstate one.
+             */
+            'text_match' => $this->textMatch($file, $search),
             'can' => $this->permitted($user, [
                 'view' => $grant->allows(FileAbility::View),
                 'download' => $grant->allows(FileAbility::Download),
@@ -1082,6 +1110,39 @@ class FileManagerController extends Controller
     /**
      * @return array<string, mixed>
      */
+    /**
+     * The passage a contents search matched, or null.
+     *
+     * Null when the term is in the row's own name, because the row has already
+     * explained itself and a second explanation underneath it is noise. Null
+     * also when the text was loaded but holds no match, which is the ordinary
+     * case for every other row on the page.
+     *
+     * @return array{excerpt: string, source: string}|null
+     */
+    private function textMatch(File $file, string $search): ?array
+    {
+        if ($search === '' || ! $file->relationLoaded('texts')) {
+            return null;
+        }
+
+        if (stripos((string) $file->name, $search) !== false
+            || stripos((string) $file->original_name, $search) !== false) {
+            return null;
+        }
+
+        $text = $file->texts->firstWhere('version', $file->versionNumber())
+            ?? $file->texts->first();
+
+        if (! $text || $text->body === null || stripos($text->body, $search) === false) {
+            return null;
+        }
+
+        $excerpt = $text->excerptFor($search);
+
+        return $excerpt === null ? null : ['excerpt' => $excerpt, 'source' => (string) $text->source];
+    }
+
     private function folderCardPayload(Folder $folder, User $user): array
     {
         $grant = $this->access->grant($user, $folder);

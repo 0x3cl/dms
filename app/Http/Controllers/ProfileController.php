@@ -3,9 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\SignInAttempt;
 use App\Models\User;
 use App\Services\Files\OwnershipTransferService;
+use App\Services\Files\StorageQuota;
 use App\Services\ProfileImageService;
+use App\Support\Notifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -17,6 +20,7 @@ class ProfileController extends Controller
     public function __construct(
         private readonly OwnershipTransferService $transfers,
         private readonly ProfileImageService $images,
+        private readonly StorageQuota $quota,
     ) {}
 
     /**
@@ -37,9 +41,54 @@ class ProfileController extends Controller
                 'last_name' => $user->last_name,
                 'employee_id' => $user->employee_id,
                 'email' => $user->email,
+                'email_notifications' => $user->email_notifications !== false,
+                // Whether a second factor is in force. Never the secret and
+                // never the recovery codes — both are `$hidden` on the model
+                // for exactly this reason, and the codes exist in the clear
+                // only in the one-shot flash that first shows them.
+                'two_factor' => $user->hasTwoFactor(),
                 'division' => $user->division?->name,
                 'section' => $user->section?->name,
             ],
+            /*
+             * Whether an email would actually arrive, which the page has to
+             * be told rather than assume: a `log` or `array` mailer accepts
+             * every message and delivers none, and a switch promising email
+             * on an installation that has configured none is the kind of
+             * control people act on once and never trust again. Both halves
+             * are asked of Notifier, which is also what decides the channel,
+             * so the screen and the send cannot disagree.
+             */
+            'mail' => [
+                'configured' => Notifier::isConfigured(),
+                'delivers' => Notifier::delivers(),
+            ],
+            /*
+             * This account's own recent sign-ins, successes and failures
+             * alike — because the failures are the ones worth reading. It is
+             * scoped to the signed-in person and to nobody else: a screen
+             * listing somebody else's sign-ins is a different report with a
+             * different audience, and this page is named "My Account".
+             *
+             * Twenty is enough to answer "was that me last Tuesday" and
+             * short enough to read without a paginator on a page that is
+             * mostly a form.
+             */
+            // The same figures the refusal would quote, so somebody who has
+            // just been refused an upload can see why without guessing.
+            'storage' => $this->quota->summaryFor($user),
+            'signIns' => SignInAttempt::query()
+                ->for($user)
+                ->latest('occurred_at')
+                ->limit(20)
+                ->get(['id', 'succeeded', 'ip_address', 'user_agent', 'occurred_at'])
+                ->map(fn (SignInAttempt $attempt): array => [
+                    'id' => $attempt->id,
+                    'succeeded' => $attempt->succeeded,
+                    'ip' => $attempt->ip_address,
+                    'agent' => $attempt->user_agent,
+                    'at' => $attempt->occurred_at?->toIso8601String(),
+                ]),
             // What closing this account would leave behind, so the screen can
             // ask about it before the fact rather than orphan it silently.
             'holdings' => $this->transfers->holdings($user),

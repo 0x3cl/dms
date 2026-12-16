@@ -70,6 +70,18 @@ class File extends Model implements StoredBytes
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    /**
+     * The extracted text, one row per version.
+     *
+     * Not an authorization subject and never served as bytes: whoever may read
+     * the file may read what it says, resolved against the `File` — or, for a
+     * tracked file, its `Document` — exactly as everything else about it is.
+     */
+    public function texts(): HasMany
+    {
+        return $this->hasMany(FileText::class);
+    }
+
     public function folder(): BelongsTo
     {
         return $this->belongsTo(Folder::class);
@@ -274,6 +286,19 @@ class File extends Model implements StoredBytes
                     ->from('documents')
                     ->whereColumn('documents.file_id', 'files.id')
                     ->whereNull('documents.deleted_at')
-                    ->where('documents.code', 'like', "%{$term}%"))));
+                    ->where('documents.code', 'like', "%{$term}%"))
+                // What the file *says*, not only what it is called. Folded into
+                // the one search rather than offered as a second mode, because
+                // "find the memo about the dye trials" is the search people
+                // actually run and a toggle they have to discover first is a
+                // feature most of them never meet. It only ever widens, and
+                // only within rows the caller's own access rules already
+                // allowed — this is a clause on the files query, never a
+                // lookup of its own.
+                ->orWhereExists(fn ($exists) => $exists
+                    ->selectRaw('1')
+                    ->from('file_texts')
+                    ->whereColumn('file_texts.file_id', 'files.id')
+                    ->where('file_texts.body', 'like', "%{$term}%"))));
     }
 }

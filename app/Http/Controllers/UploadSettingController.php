@@ -84,6 +84,18 @@ class UploadSettingController extends Controller
             'allowed_types.*.max_size_kb' => ['present', 'integer', 'min:0', 'max:5242880'],
 
             'max_files_per_upload' => ['required', 'integer', 'min:1', 'max:200'],
+
+            /*
+             * In MB, because that is the unit somebody types; the column is
+             * bytes, because that is the unit a file is measured in and a
+             * rounded ceiling would refuse a file the screen said would fit.
+             * Zero is no ceiling at all — see {@see StorageQuota}.
+             *
+             * `sometimes`, not `required`: a caller that does not mention the
+             * allowance is not asking for it to change, and a required field
+             * would make every existing poster of this form silently reset it.
+             */
+            'default_quota_mb' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:10485760'],
             'max_archive_size_kb' => ['required', 'integer', 'min:0', 'max:5242880'],
             'max_archive_entries' => ['required', 'integer', 'min:0', 'max:100000'],
             'max_extracted_kb' => ['required', 'integer', 'min:0', 'max:52428800'],
@@ -115,8 +127,14 @@ class UploadSettingController extends Controller
 
         $setting = UploadSetting::query()->firstOrNew(['scope' => UploadSetting::SCOPE]);
 
+        $quotaMb = $validated['default_quota_mb'] ?? null;
+        unset($validated['default_quota_mb']);
+
         $setting->fill([
             ...$validated,
+            'default_quota_bytes' => $quotaMb === null
+                ? (int) $setting->default_quota_bytes
+                : ((int) $quotaMb) * 1024 * 1024,
             'allow_nested_archives' => $request->boolean('allow_nested_archives'),
             'updated_by_id' => $request->user()->id,
             // Snapshotted, so "who loosened this" stays answerable after that
@@ -191,6 +209,7 @@ class UploadSettingController extends Controller
                 ->values()
                 ->all(),
             'max_files_per_upload' => $setting->max_files_per_upload,
+            'default_quota_mb' => (int) floor(((int) $setting->default_quota_bytes) / (1024 * 1024)),
             'max_archive_size_kb' => $setting->max_archive_size_kb,
             'max_archive_entries' => $setting->max_archive_entries,
             'max_extracted_kb' => $setting->max_extracted_kb,

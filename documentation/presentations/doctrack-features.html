@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DocTrack — Features</title>
+<style>
+    /*
+     * The source of `doctrack-features.pdf`. Printed with:
+     *   google-chrome --headless=new --print-to-pdf=… --no-pdf-header-footer \
+     *     documentation/presentations/doctrack-features.html
+     * One slide per <section>, 16:9 at 1280×720pt, so the PDF opens as a deck
+     * rather than as a page somebody has to scroll.
+     */
+    @page { size: 1280pt 720pt; margin: 0; }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+        font-family: "Poppins", "Segoe UI", system-ui, sans-serif;
+        color: #0f172a;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    section {
+        width: 1280pt;
+        height: 720pt;
+        padding: 54pt 64pt;
+        page-break-after: always;
+        position: relative;
+        background: #f8fafc;
+        display: flex;
+        flex-direction: column;
+    }
+
+    section:last-child { page-break-after: auto; }
+
+    .eyebrow {
+        font-size: 11pt;
+        font-weight: 700;
+        letter-spacing: .18em;
+        text-transform: uppercase;
+        color: #07559e;
+    }
+
+    h1 { font-size: 46pt; line-height: 1.05; letter-spacing: -.5pt; }
+    h2 { font-size: 30pt; line-height: 1.1; margin-top: 4pt; }
+    p  { font-size: 14pt; line-height: 1.5; color: #334155; }
+
+    .lede { font-size: 16pt; max-width: 950pt; margin-top: 10pt; }
+
+    .body { margin-top: 12pt; max-width: 980pt; }
+    .body p + p { margin-top: 8pt; }
+
+    .use {
+        margin-top: 10pt;
+        padding: 9pt 14pt;
+        border-left: 3pt solid #00aeef;
+        background: #eff6ff;
+        font-size: 13.5pt;
+        color: #0f172a;
+    }
+    .use b { color: #07559e; }
+
+    figure {
+        margin-top: auto;
+        border: 1pt solid #cbd5e1;
+        border-radius: 10pt;
+        overflow: hidden;
+        box-shadow: 0 10pt 30pt rgba(15, 23, 42, .12);
+        background: #fff;
+        align-self: center;
+    }
+    figure img { display: block; width: 880pt; }
+
+    /* A shot shown beside the words rather than under them. */
+    .split { display: flex; gap: 34pt; align-items: flex-start; flex: 1; }
+    .split .words { flex: 0 0 420pt; }
+    .split figure { margin-top: 0; flex: 1; align-self: stretch; }
+    .split figure img { width: 100%; }
+
+    .cover { background: linear-gradient(135deg, #07559e, #0a6bb8 55%, #00aeef); color: #fff; justify-content: center; }
+    .cover h1, .cover p { color: #fff; }
+    .cover .eyebrow { color: #bae6fd; }
+    .cover p { font-size: 18pt; max-width: 760pt; margin-top: 16pt; }
+    .cover .meta { margin-top: 34pt; font-size: 12pt; color: #dbeafe; }
+
+    .steps { display: flex; gap: 18pt; margin-top: 26pt; }
+    .step {
+        flex: 1;
+        background: #fff;
+        border: 1pt solid #e2e8f0;
+        border-radius: 12pt;
+        padding: 20pt;
+    }
+    .step .n {
+        font-size: 11pt; font-weight: 700; color: #00aeef;
+        letter-spacing: .14em; text-transform: uppercase;
+    }
+    .step h3 { font-size: 17pt; margin-top: 6pt; }
+    .step p { font-size: 12.5pt; margin-top: 6pt; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14pt 28pt; margin-top: 20pt; }
+    .grid .item { background: #fff; border: 1pt solid #e2e8f0; border-radius: 10pt; padding: 14pt 16pt; }
+    .grid .item h3 { font-size: 14.5pt; }
+    .grid .item p { font-size: 12pt; margin-top: 4pt; }
+
+    .folio {
+        position: absolute; right: 64pt; bottom: 26pt;
+        font-size: 10pt; color: #94a3b8; letter-spacing: .1em;
+    }
+    .tag {
+        position: absolute; left: 64pt; bottom: 26pt;
+        font-size: 10pt; color: #94a3b8; letter-spacing: .14em; text-transform: uppercase;
+    }
+</style>
+</head>
+<body>
+
+<section class="cover">
+    <p class="eyebrow">DOST — Philippine Textile Research Institute</p>
+    <h1>DocTrack</h1>
+    <p>A document management system: file an office document, get a tracking code and a printable QR label, and every view, download, acknowledgement and hand-off from then on is written to a trail anyone holding the document can follow.</p>
+    <p class="meta">Features, with screenshots and what each one is for · December 2026</p>
+</section>
+
+<section>
+    <p class="eyebrow">In four steps</p>
+    <h2>What happens to a document</h2>
+    <div class="steps">
+        <div class="step">
+            <p class="n">One</p><h3>File it</h3>
+            <p>Upload it, give it a title, a type and a classification, and say who it is for. It is issued a tracking code the moment it is filed.</p>
+        </div>
+        <div class="step">
+            <p class="n">Two</p><h3>Label it</h3>
+            <p>Print the QR Tracker and put it on the physical folder. Scanning it opens the document — for a public one, without an account.</p>
+        </div>
+        <div class="step">
+            <p class="n">Three</p><h3>Hand it on</h3>
+            <p>Whoever receives it marks it received. Views, downloads and hand-offs are recorded as they happen, under the name and office of whoever did them.</p>
+        </div>
+        <div class="step">
+            <p class="n">Four</p><h3>Answer for it</h3>
+            <p>The trail says who has seen it and when it reached each desk. The download register says whose hands a copy ended up in.</p>
+        </div>
+    </div>
+    <figure><img src="screenshots/01-dashboard.png" alt="The dashboard"></figure>
+    <p class="tag">Dashboard</p><p class="folio">2</p>
+</section>
+
+<section class="split-page">
+    <p class="eyebrow">Feature</p>
+    <h2>Dashboard</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>Eight cards, all about the signed-in person: what they have filed, what is shared with them, what is waiting on their answer, their storage, their live links, their classification mix and a fortnight of their activity.</p>
+                <p>The institute-wide totals are shown only to an account whose role may read every document.</p>
+            </div>
+            <p class="use"><b>Use case:</b> opening the application in the morning and seeing whether anything needs you today, without going looking for it.</p>
+        </div>
+        <figure><img src="screenshots/01-dashboard.png" alt="Dashboard"></figure>
+    </div>
+    <p class="tag">Dashboard</p><p class="folio">3</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>Filing a document</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>A title, a type, where to save it, a classification, who it is for, whether it collects comments, and whether the tracking code is drawn into the file itself.</p>
+                <p>The type picks the code's prefix. The classification decides who may open it. Tagging is optional — a document can be filed before anybody knows who it is for.</p>
+            </div>
+            <p class="use"><b>Use case:</b> the ordinary act this system exists for, done in one screen.</p>
+        </div>
+        <figure><img src="screenshots/04-upload.png" alt="The upload form"></figure>
+    </div>
+    <p class="tag">Documents → Upload</p><p class="folio">4</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>The register</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>Every document the office has logged, in four tabs — all, uploaded by you, shared with you, and withdrawn — with a badge saying which of them you are party to.</p>
+                <p>Search reads titles, tracking codes, file names <b>and the words inside the documents</b>. Tick rows to print a sheet of labels or withdraw them together.</p>
+            </div>
+            <p class="use"><b>Use case:</b> "the memo that mentioned the dye trials" — which is how people actually remember documents.</p>
+        </div>
+        <figure><img src="screenshots/02-register.png" alt="The document register"></figure>
+    </div>
+    <p class="tag">Documents</p><p class="folio">5</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>Inside a document</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>The file is rendered in the page. Beside it: the audit trail, the version history, comments, the QR Tracker, the share link, related documents, and <b>Mark received</b>.</p>
+                <p>Only the person can say a document reached them, so the system never claims it for them — and it can be recorded again when the document comes back round.</p>
+            </div>
+            <p class="use"><b>Use case:</b> the paper folder that arrived at a desk, acknowledged in one click with nothing downloaded.</p>
+        </div>
+        <figure><img src="screenshots/03-document.png" alt="A document page"></figure>
+    </div>
+    <p class="tag">Documents → a document</p><p class="folio">6</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>Scanning a printed label</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>A public document opens for anybody holding its code, with no account: described, previewed, and nothing more. A restricted one says only that it exists and cannot be opened, and points at the two real doors — sign in, or ask whoever filed it.</p>
+                <p>A refusal never names the title, the type or the uploader.</p>
+            </div>
+            <p class="use"><b>Use case:</b> the courier holding the folder, who has no account and never will.</p>
+        </div>
+        <figure><img src="screenshots/15-public-track.png" alt="The public tracking page"></figure>
+    </div>
+    <p class="tag">/track — no account</p><p class="folio">7</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>Personal storage</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>Folders, uploads, previews drawn in the browser, versions, share links, and what others have shared with you listed at the top of your own storage rather than on a page you have to remember.</p>
+                <p>A bar says how much of your allowance is in use. The trash and superseded versions count towards it, so tidying is what frees space.</p>
+            </div>
+            <p class="use"><b>Use case:</b> the working files that are not yet anybody's business but your own.</p>
+        </div>
+        <figure><img src="screenshots/05-files.png" alt="My Files"></figure>
+    </div>
+    <p class="tag">Storage → My Files</p><p class="folio">8</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>Editing in the browser</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>Word documents, text, Markdown and spreadsheets open on a page that draws the paper. It autosaves to a private draft; <b>Save this version</b> writes an ordinary new version, keeping the code, the label, the link and the trail.</p>
+                <p>Page size, orientation, pictures and page breaks are carried into the saved file.</p>
+            </div>
+            <p class="use"><b>Use case:</b> a typo in a filed memo, fixed without a download-edit-reupload round trip that loses the code.</p>
+        </div>
+        <figure><img src="screenshots/07-editor.png" alt="The document editor"></figure>
+    </div>
+    <p class="tag">Storage → Edit contents</p><p class="folio">9</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>Duplicates</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>The same bytes filed twice, matched on the checksum every upload already carries — so these are identical files, not similarly named ones. Groups are ordered by what deleting the extras would actually recover.</p>
+                <p>It is also said on the upload itself, when somebody can still do something about it. Nothing is deleted from this screen: which copy to keep is a judgement about the office.</p>
+            </div>
+            <p class="use"><b>Use case:</b> the quarterly "why is the disk full".</p>
+        </div>
+        <figure><img src="screenshots/06-duplicates.png" alt="Duplicates"></figure>
+    </div>
+    <p class="tag">Storage → Duplicates</p><p class="folio">10</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>The trash</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>Everything you deleted, files, folders and withdrawn documents alike, in one place. Restoring revives what that one delete took — including the folders above an item, so nothing comes back somewhere no listing can reach.</p>
+                <p>Erasing for good asks for a four-digit code the server issues and spends.</p>
+            </div>
+            <p class="use"><b>Use case:</b> "I deleted something, where is it" — the screen named after the question.</p>
+        </div>
+        <figure><img src="screenshots/14-trash.png" alt="The trash"></figure>
+    </div>
+    <p class="tag">Storage → Trash</p><p class="folio">11</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>Reports</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>Two of them, with different audiences. The <b>activity trail</b> is everything that happens to a file or folder, failures included. The <b>download register</b> is whose hands a copy ended up in, with the address it went to.</p>
+                <p>Both filter by search, action, office and date, and both export as CSV with every filter in force.</p>
+            </div>
+            <p class="use"><b>Use case:</b> evidence that goes in an email rather than in a screenshot.</p>
+        </div>
+        <figure><img src="screenshots/08-activity.png" alt="The activity trail"></figure>
+    </div>
+    <p class="tag">Reports</p><p class="folio">12</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>Account security</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>Every sign-in attempt on your own account, successful or not, with the time and the address. A password policy. Optional two-factor through an authenticator app, with ten one-time recovery codes shown once.</p>
+                <p>A second factor is not switched on until you have typed a code it produced, so enrolling and then losing interest locks nobody out.</p>
+            </div>
+            <p class="use"><b>Use case:</b> a run of failed attempts you do not recognise is the thing worth changing a password over.</p>
+        </div>
+        <figure><img src="screenshots/09-security.png" alt="Account security"></figure>
+    </div>
+    <p class="tag">Account → Security</p><p class="folio">13</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>Accounts and roles</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>One list for people and their sign-ins. A role per account, module permissions per role, and the sidebar showing exactly what that role reaches.</p>
+                <p>Closing an account asks what becomes of what it holds — hand it over, or leave it where it is — and never deletes it. Documents it filed stay on the register under its name.</p>
+            </div>
+            <p class="use"><b>Use case:</b> somebody transfers out, and nothing they filed goes missing with them.</p>
+        </div>
+        <figure><img src="screenshots/10-users.png" alt="Users"></figure>
+    </div>
+    <p class="tag">Directory → Users</p><p class="folio">14</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>Upload rules</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>One policy, edited by an administrator and applied to every upload: which formats, a size window per format, how many files at a time, what an archive may do, and the per-account storage allowance.</p>
+                <p>Program and script formats cannot be permitted by anybody — that is a floor, not a preference.</p>
+            </div>
+            <p class="use"><b>Use case:</b> the office starts accepting video, and nobody has to deploy anything.</p>
+        </div>
+        <figure><img src="screenshots/11-upload-settings.png" alt="Upload rules"></figure>
+    </div>
+    <p class="tag">Settings → Upload Rules</p><p class="folio">15</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>Backups</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>Two archives — the database and the uploaded files — because one without the other restores to nothing usable. Scheduled, retained for a window you set, downloadable, and optionally mirrored to a Google account.</p>
+                <p>All four outcomes are reported, not only the failures: a channel that is silent when things work is one nobody notices has gone quiet.</p>
+            </div>
+            <p class="use"><b>Use case:</b> the morning after something went wrong.</p>
+        </div>
+        <figure><img src="screenshots/12-backups.png" alt="Backups"></figure>
+    </div>
+    <p class="tag">Settings → Backups</p><p class="folio">16</p>
+</section>
+
+<section>
+    <p class="eyebrow">Feature</p>
+    <h2>Is this installation ready?</h2>
+    <div class="split">
+        <div class="words">
+            <div class="body">
+                <p>One screen, and one command a deploy script can fail on, asking the questions no migration or test can answer: the storage link, directory permissions, PHP extensions, the queue worker, the scheduler, mail, live updates, the compiled bundle.</p>
+                <p>Every one of these fails the same way otherwise — the application reports success and the thing does not work.</p>
+            </div>
+            <p class="use"><b>Use case:</b> commissioning the server, and every deployment after it.</p>
+        </div>
+        <figure><img src="screenshots/13-setup.png" alt="The readiness screen"></figure>
+    </div>
+    <p class="tag">Settings → Setup</p><p class="folio">17</p>
+</section>
+
+<section>
+    <p class="eyebrow">Everything else, briefly</p>
+    <h2>And the rest</h2>
+    <div class="grid">
+        <div class="item"><h3>Share links</h3><p>One live link per item, with an ability, an expiry and a view cap. Editable and revocable; re-addressable without losing what it had been doing.</p></div>
+        <div class="item"><h3>Access requests</h3><p>A refused reader asks the uploader from the refusal page. Granting adds them to the recipient list and nothing else.</p></div>
+        <div class="item"><h3>Related documents</h3><p>A reply, a supersession, an attachment. Read from both ends, and a superseded document says so at the top.</p></div>
+        <div class="item"><h3>Comments</h3><p>Per version, so advice about version 1 is not carried forward as if it were about version 3.</p></div>
+        <div class="item"><h3>Email notifications</h3><p>The bell also reaches an inbox. A confidential document is named by its code, never its title.</p></div>
+        <div class="item"><h3>Reminders</h3><p>A weekly, once-only chase for documents tagged on somebody and never acknowledged.</p></div>
+        <div class="item"><h3>Browse Buckets</h3><p>An administrator's read across every account's storage, recorded under their name like any other read.</p></div>
+        <div class="item"><h3>Guided tours</h3><p>A walkthrough per module, offered only where the role can reach the screen.</p></div>
+        <div class="item"><h3>Register import</h3><p>Years of paper filing brought in from a CSV, carrying their own codes and dates.</p></div>
+        <div class="item"><h3>Dark mode</h3><p>Applied before the page paints, so a dark-mode reader never sees a flash of light.</p></div>
+    </div>
+    <p class="tag">Features</p><p class="folio">18</p>
+</section>
+
+<section class="cover">
+    <p class="eyebrow">DocTrack</p>
+    <h1>Filed, labelled,<br>and answerable.</h1>
+    <p>Every view, download, acknowledgement and hand-off, under the name and office of whoever did it — kept as it was on the day it happened.</p>
+    <p class="meta">documentation/features.md · documentation/modules/ · December 2026</p>
+</section>
+
+</body>
+</html>

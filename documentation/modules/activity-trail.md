@@ -71,6 +71,16 @@ A share records the grantee's **label** as well as its id, because `item_shares`
 
 Because the rows carry their own snapshots, the report needs **no eager loading at all** and the search reads one table rather than running a `whereHas` against `users` and another against `files` on every keystroke — and it keeps answering after either is deleted. Covered by `test_the_report_renders_after_its_actors_are_deleted`.
 
+## Exporting it
+
+`ActivityTrailController::export()` streams through `App\Support\CsvStream`, asking `query()` — the **same builder** `index()` asks, extracted for that reason rather than copied. Every filter in force on the screen is in force in the file.
+
+- **Streamed with `lazyById()`.** Neither audit table is ever pruned, so building the answer in memory is a feature that works for a year and fails on the day it is needed.
+- **A UTF-8 BOM**, because Excel on Windows reads a BOM-less UTF-8 CSV as the legacy code page and turns every accented name into mojibake — in a document whose purpose is to be read as a record of who did what.
+- **A cell beginning `=`, `+`, `-` or `@` is prefixed with a tab.** A spreadsheet evaluates those, so a remark somebody typed into the trail would be a formula in the exported evidence. This is the one place our own stored text is handed to a program that interprets it.
+- **No `*.export` permission.** It sits behind the same `permission:` middleware as the screen; being able to read a report and to keep a copy of what you just read are not two grants.
+- Reached with a plain `<a href>` — a file response is where Inertia gets out of the way.
+
 ## Versions
 
 Two actions: `ActivityAction::VersionReplaced` ("Replaced the file") and `VersionReverted` ("Restored an earlier version"). Neither is in `releases()` — no copy left the server — and both reach the report's filter automatically, because `values()` and `options()` derive from `cases()`.

@@ -3,9 +3,13 @@
 namespace App\Services\Setup;
 
 use App\Models\DocumentType;
+use App\Models\File;
+use App\Models\FileText;
 use App\Models\GoogleDriveSetting;
 use App\Models\UploadSetting;
+use App\Models\User;
 use App\Services\Backups\BackupPrerequisites;
+use App\Support\Notifier;
 use App\Support\Roles;
 use Illuminate\Database\Migrations\Migrator;
 use Illuminate\Support\Facades\DB;
@@ -96,6 +100,18 @@ class SetupInspector
                 'label' => 'Realtime',
                 'summary' => 'Live notifications and trails. Optional — every page works without it.',
                 'checks' => $this->realtime(),
+            ],
+            [
+                'key' => 'mail',
+                'label' => 'Email',
+                'summary' => 'Notifications that reach somebody who is not in the app. Optional — the bell works without it.',
+                'checks' => $this->mail(),
+            ],
+            [
+                'key' => 'search',
+                'label' => 'Searching contents',
+                'summary' => 'Reading the words inside a file, so a search can find it by what it says. Optional — names and tracking codes are searched either way.',
+                'checks' => $this->search(),
             ],
             [
                 'key' => 'backups',
@@ -477,6 +493,143 @@ class SetupInspector
     }
 
     /** @return list<array{key: string, label: string, detail: string, ok: bool|null, required: bool}> */
+    /**
+     * Whether a notification can leave the building.
+     *
+     * Optional throughout, and that is the honest answer rather than a
+     * lenient one: every notification is written to the bell and broadcast
+     * whatever happens here, so an install with no mailer is configured
+     * differently, not broken. What it loses is the one case the bell cannot
+     * cover — somebody who is not in the application that day.
+     *
+     * The first two questions are asked of {@see Notifier}, which is also
+     * what decides whether the `mail` channel is used at all, so this screen
+     * cannot report something different from what the send does. The third is
+     * asked of the accounts, because a perfectly configured mailer with
+     * nobody to write to is the failure that looks like success.
+     *
+     * @return list<array{key: string, label: string, detail: string, ok: bool|null, required: bool}>
+     */
+    private function mail(): array
+    {
+        $configured = Notifier::isConfigured();
+        $delivers = Notifier::delivers();
+        $mailer = (string) config('mail.default');
+
+        $addressable = User::query()
+            ->whereNotNull('email')
+            ->where('email_notifications', '!=', false)
+            ->count();
+        $accounts = User::query()->count();
+
+        return [
+            [
+                'key' => 'mail_configured',
+                'label' => 'A mailer is configured',
+                'ok' => $configured,
+                'required' => false,
+                'detail' => $configured
+                    ? 'MAIL_MAILER='.$mailer.', with a from address.'
+                    : 'No usable mailer. Set MAIL_MAILER, its host, and MAIL_FROM_ADDRESS. '
+                        .'Until then notifications are the bell only, which is what this application did before email existed.',
+            ],
+            [
+                'key' => 'mail_delivers',
+                'label' => 'Mail reaches somebody',
+                'ok' => $configured ? $delivers : null,
+                'required' => false,
+                'detail' => match (true) {
+                    ! $configured => 'Nothing to ask: no mailer is configured.',
+                    $delivers => 'The '.$mailer.' transport sends to a real server.',
+                    default => 'The '.$mailer.' transport accepts every message and delivers none — right for development, '
+                        .'and the one state in which the account page\'s switch would otherwise be a promise nobody keeps.',
+                },
+            ],
+            [
+                'key' => 'mail_recipients',
+                'label' => 'Accounts that can be emailed',
+                'ok' => $addressable > 0,
+                'required' => false,
+                'detail' => $addressable > 0
+                    ? $addressable.' of '.$accounts.' accounts have an address and have not turned email off.'
+                    : 'No account has an email address. An address is optional here — people sign in with an employee ID — '
+                        .'so a mailer with nobody to write to sends nothing and reports no fault.',
+            ],
+        ];
+    }
+
+    /**
+     * The two external programs the text index can use, and the count of what
+     * has been read so far.
+     *
+     * Both are **optional**, and that is the honest reading rather than a
+     * softening: `.docx`, `.xlsx` and plain text are read in PHP and need
+     * nothing installed, so an install without either program still searches
+     * most of its store. What is lost is named — PDFs without `pdftotext`,
+     * pictures and scanned PDFs without `tesseract` — because "search does not
+     * work" is a complaint nobody can act on and "no PDF has been read because
+     * poppler-utils is not installed" is one anybody can.
+     *
+     * The third check is the one that catches the ordinary mistake: both
+     * programs present, and nobody ever ran `files:index-text`, so the store
+     * that existed before this feature is invisible to every search.
+     */
+    private function search(): array
+    {
+        $pdftotext = $this->program('pdftotext');
+        $tesseract = $this->program('tesseract');
+
+        $indexed = FileText::query()->count();
+        $indexable = File::query()->withTrashed()->count();
+
+        return [
+            [
+                'key' => 'search_pdftotext',
+                'label' => 'pdftotext is installed',
+                'ok' => $pdftotext !== null,
+                'required' => false,
+                'detail' => $pdftotext !== null
+                    ? 'Found at '.$pdftotext.'. PDFs are read for searching.'
+                    : 'Not found. PDFs contribute nothing to a contents search until poppler-utils is installed '
+                        .'(apt install poppler-utils). Everything else is read in PHP and is unaffected.',
+            ],
+            [
+                'key' => 'search_tesseract',
+                'label' => 'tesseract is installed',
+                'ok' => $tesseract !== null,
+                'required' => false,
+                'detail' => $tesseract !== null
+                    ? 'Found at '.$tesseract.'. Pictures and scanned PDFs are read by OCR.'
+                    : 'Not found. A scanned document is a sequence of pictures, so without OCR it holds no text to search '
+                        .'(apt install tesseract-ocr). A search result from OCR is a transcription nobody has checked, and is labelled as one.',
+            ],
+            [
+                'key' => 'search_indexed',
+                'label' => 'Stored files have been read',
+                'ok' => $indexable === 0 ? null : $indexed > 0,
+                'required' => false,
+                'detail' => match (true) {
+                    $indexable === 0 => 'Nothing to ask: no files are stored yet.',
+                    $indexed > 0 => $indexed.' version(s) indexed of '.$indexable.' stored file(s). '
+                        .'An upload is indexed as it arrives; run files:index-text --apply after adding an extractor or installing one of the programs above.',
+                    default => 'No file has been read. An upload is indexed as it arrives, so a store that predates this feature '
+                        .'is invisible to a contents search until php artisan files:index-text --apply has been run.',
+                },
+            ],
+        ];
+    }
+
+    /** Where an external program lives, or null. Never through a shell. */
+    private function program(string $name): ?string
+    {
+        $process = new \Symfony\Component\Process\Process(['which', $name]);
+        $process->run();
+
+        $path = trim($process->getOutput());
+
+        return $process->isSuccessful() && $path !== '' ? $path : null;
+    }
+
     private function realtime(): array
     {
         $connection = (string) config('broadcasting.default');

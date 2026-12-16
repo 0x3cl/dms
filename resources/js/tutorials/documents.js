@@ -158,6 +158,17 @@ const register = {
                     },
                 },
                 {
+                    element: '[data-tour="documents-bulk"]',
+                    popover: {
+                        title: 'Several at once',
+                        description: 'Tick the rows and the bar appears: print a sheet of QR labels for the lot, or withdraw them together. A batch asks for the four-digit code once, for the whole act — the code is there because the people a withdrawal reaches are not in the room, and that is one decision however many documents it covers. Each document is still judged on its own, so a batch holding one that is not yours withdraws the rest and says how many it could not take.',
+                    },
+                    fallback: {
+                        title: 'Several at once',
+                        description: 'Tick the checkbox on any row and a bar appears above the table with Print labels and Withdraw in it.',
+                    },
+                },
+                {
                     element: '[data-tour="documents-track"]',
                     popover: {
                         title: 'Or go in from the paper',
@@ -166,6 +177,12 @@ const register = {
                     fallback: {
                         title: 'Or go in from the paper',
                         description: 'Track document opens the code-and-camera lookup from here.',
+                    },
+                },
+                {
+                    popover: {
+                        title: 'And the search reads the documents',
+                        description: 'Not only titles and tracking codes: the words inside the file are read when it is uploaded, so a phrase you remember finds the document even when you have forgotten what it was called. A scanned document is read by OCR, and a result found that way says so — it is a transcription nobody has checked.',
                     },
                 },
                 {
@@ -302,6 +319,17 @@ const page = {
                     fallback: {
                         title: 'The link',
                         description: 'If you filed this document, Share by link mints the one link it may have — view or download, optionally expiring and capped. A confidential document never gets one.',
+                    },
+                },
+                {
+                    element: '[data-tour="document-relations"]',
+                    popover: {
+                        title: 'What this document stands to',
+                        description: 'A reply, a document this supersedes, an attachment, or simply something related — linked by tracking code, and read from either end: the memo says "replied to by" where the reply says "replies to". Open a superseded document and a banner at the top names what replaced it, so nobody acts on the old one unknowingly. Somebody who cannot open the far document is told its code and nothing else.',
+                    },
+                    fallback: {
+                        title: 'What this document stands to',
+                        description: 'Related documents are listed below the actions on a document you uploaded, with a box for linking another by its tracking code.',
                     },
                 },
                 {

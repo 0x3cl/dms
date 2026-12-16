@@ -2,6 +2,8 @@
 
 A document management system for **DOST-PTRI**. Staff upload an office document; DocTrack stamps it with a tracking code and a printable QR label, and every view, download, acknowledgement and hand-off from then on is written to an audit trail anyone holding the document can follow.
 
+Beside the register sits a file manager — each account's own storage, what has been shared with it, a navigable trash and an administrator's read across all of it — with versioning, an in-place document and spreadsheet editor, share links, duplicate detection, per-account storage allowances, and a search that reads what a document *says* as well as what it is called.
+
 A document carries one of three levels. **Public** is readable by anyone holding its tracking code, with no account. **Private** and **confidential** are readable by the uploader and the people tagged on the document, identically — what separates them is the link: a private document can be given a URL that opens without an account, and a confidential one never can. Tagged recipients are notified in the app.
 
 ## Stack
@@ -65,7 +67,7 @@ CI (`.github/workflows/tests.yml`) runs Pint, the frontend build and the test su
 
 ## Commands
 
-Twelve of the commands are this application's own. Each exists because what it does cannot be a screen: it runs from a shell on a deployment, over the whole store, with no session and no request.
+Fifteen of the commands are this application's own. Each exists because what it does cannot be a screen: it runs from a shell on a deployment, over the whole store, with no session and no request.
 
 | Command | What it is for |
 | --- | --- |
@@ -80,6 +82,9 @@ Twelve of the commands are this application's own. Each exists because what it d
 | [`files:import-documents`](#one-offs) | Move pre-existing uploads off the public disk |
 | [`files:flatten-tracked-folders`](#one-offs) | Empty the old `Tracked Documents {year}` folders |
 | [`documents:repair-stamps`](#one-offs) | Repair Word documents stamped by the old writer |
+| [`documents:remind`](#chase-what-nobody-else-can-clear) | Chase documents tagged on somebody and never acknowledged |
+| [`documents:import-register`](#bring-in-an-offices-existing-register) | Import an office's paper register from a CSV |
+| [`files:index-text`](#read-what-stored-files-say) | Read the words inside stored files, so a search can find them |
 | [`brand:icons`](#one-offs) | Regenerate the favicon and app icons |
 
 ### Is this installation ready?
@@ -170,6 +175,57 @@ php artisan files:reorganize                      # dry run
 php artisan files:reorganize --apply --prune-empty
 ```
 
+### Chase what nobody else can clear
+
+A document tagged on somebody is a hand-off, and only they can say it landed — so an unacknowledged document stays unacknowledged until somebody is asked. Scheduled weekly, and every rule in it is a refusal rather than a tuning knob.
+
+```bash
+php artisan documents:remind --days=3
+php artisan documents:remind --apply
+```
+
+| Flag | |
+| --- | --- |
+| `--days=N` | Only documents tagged at least this long ago, and not chased inside the same window. Default 3. |
+| `--apply` | Actually send. Without it, report only. |
+
+Nothing is chased on the day it arrives, nobody is chased twice in a window (`document_recipients.reminded_at`), and each person gets **one** notification holding every document waiting on them — the inevitable end of a weekly nag is a mail rule filing this application away unread, which costs the office the one channel that reaches somebody who is not in the app.
+
+### Bring in an office's existing register
+
+An office that has been filing on paper for years has a register already. Keying it in through the upload form is not a thing anybody will do, and leaving it out means the system's first year answers "no such code" for every document the office actually holds.
+
+```bash
+php artisan documents:import-register register.csv
+php artisan documents:import-register register.csv --uploader=826 --apply
+```
+
+The CSV needs a heading row with `code` and `title`; `type`, `uploader`, `visibility`, `uploaded_at` and `remarks` are optional. Headings are matched by **name**, never by position, and a UTF-8 BOM is stripped.
+
+| Flag | |
+| --- | --- |
+| `--uploader=ID` | Employee ID to file rows that name nobody. |
+| `--apply` | Actually write. Without it, report only. |
+
+An imported entry has **no file** — the bytes are in a cabinet — which is the same state a purged document reaches. The tracking code comes from the sheet, because it is printed on the folder, and the series then continues from it. One bad row is reported and skipped rather than fatal, so the sheet's problems come back together; an unrecognised access level is **refused** rather than defaulted to public.
+
+### Read what stored files say
+
+Searching by name and tracking code means knowing them already. The words inside a file are read when it is uploaded; this is for the store that was already there, and for after an extractor or one of its programs is added.
+
+```bash
+php artisan files:index-text
+php artisan files:index-text --apply
+```
+
+| Flag | |
+| --- | --- |
+| `--force` | Re-read versions already indexed. |
+| `--limit=N` | Stop after this many files. |
+| `--apply` | Actually index. Without it, report only. |
+
+Plain text, Word and spreadsheets are read in PHP; PDFs need `pdftotext` (poppler-utils) and pictures — and a scanned PDF, which is a sequence of pictures — need `tesseract`. Neither is required: `setup:doctor` reports which is present and **names what is unsearchable without it**, because "search does not work" is a complaint nobody can act on. A result found by OCR is a transcription nobody has checked, and the row says so.
+
 ### One-offs
 
 Each is the other half of a decision already made, and each reports before it writes.
@@ -185,7 +241,7 @@ php artisan brand:icons --source=other.png           # …from a different logo
 
 `documents:repair-stamps` is a repair and **not** a re-stamp: it declares the image relationship an older writer failed to write, which Word reports as unreadable content. Re-stamping would redraw the cover from the document's *current* title and classification, so one reclassified since would come back saying something the printed copy does not.
 
-Five of these take `--dry-run`, and `files:reorganize`, `documents:repair-stamps` and `storage:clear` invert it to `--apply` — one rule read from either end: a command that moves or unlinks other people's bytes states what it would do before it does it, and the safe answer is the default. `brand:icons` needs none because it only rewrites generated art; `create-document` only adds rows and asks before running outside local instead; and the two doctors have none because they only read.
+Five of these take `--dry-run`, and `files:reorganize`, `documents:repair-stamps`, `storage:clear`, `documents:remind`, `documents:import-register` and `files:index-text` invert it to `--apply` — one rule read from either end: a command that reaches other people's bytes, records or attention states what it would do before it does it, and the safe answer is the default. The last three widen that rule rather than excepting themselves from it: a reminder reaches somebody's inbox, an import adds five hundred register entries that each look deliberate if one column is mapped wrong, and an index of a whole store is minutes of OCR worth knowing about before it starts. `brand:icons` needs none because it only rewrites generated art; `create-document` only adds rows and asks before running outside local instead; and the two doctors have none because they only read.
 
 ## A note on access
 

@@ -104,8 +104,8 @@ class UserManagementTest extends TestCase
                 'division_id' => $section->division_id,
                 'section_id' => $section->id,
                 'role' => Roles::STAFF,
-                'password' => 'correct-horse-battery',
-                'password_confirmation' => 'correct-horse-battery',
+                'password' => 'Correct-horse-9',
+                'password_confirmation' => 'Correct-horse-9',
             ])
             ->assertSessionHasNoErrors()
             ->assertRedirect('/users');
@@ -113,12 +113,12 @@ class UserManagementTest extends TestCase
         $created = User::query()->where('employee_id', 'EMP-7001')->sole();
 
         $this->assertTrue($created->hasRole(Roles::STAFF));
-        $this->assertTrue(Hash::check('correct-horse-battery', $created->password));
+        $this->assertTrue(Hash::check('Correct-horse-9', $created->password));
         // The credential actually works, which is the whole point of creating
         // an account here rather than listing a name.
         $this->assertTrue(Auth::validate([
             'employee_id' => 'EMP-7001',
-            'password' => 'correct-horse-battery',
+            'password' => 'Correct-horse-9',
         ]));
     }
 
@@ -179,8 +179,8 @@ class UserManagementTest extends TestCase
                 'division_id' => $section->division_id,
                 'section_id' => $section->id,
                 'role' => Roles::STAFF,
-                'password' => 'correct-horse-battery',
-                'password_confirmation' => 'correct-horse-battery',
+                'password' => 'Correct-horse-9',
+                'password_confirmation' => 'Correct-horse-9',
             ])
             ->assertSessionHasErrors('employee_id');
     }
@@ -202,8 +202,8 @@ class UserManagementTest extends TestCase
                 'division_id' => $section->division_id,
                 'section_id' => $section->id,
                 'role' => Roles::STAFF,
-                'password' => 'correct-horse-battery',
-                'password_confirmation' => 'correct-horse-battery',
+                'password' => 'Correct-horse-9',
+                'password_confirmation' => 'Correct-horse-9',
             ])
             ->assertSessionHasNoErrors();
 
@@ -223,16 +223,16 @@ class UserManagementTest extends TestCase
 
         $this->actingAs($this->admin())
             ->put("/users/{$user->id}/password", [
-                'password' => 'a-brand-new-secret',
-                'password_confirmation' => 'a-brand-new-secret',
+                'password' => 'Brand-new-secret-4',
+                'password_confirmation' => 'Brand-new-secret-4',
             ])
             ->assertSessionHasNoErrors();
 
-        $this->assertTrue(Hash::check('a-brand-new-secret', $user->fresh()->password));
+        $this->assertTrue(Hash::check('Brand-new-secret-4', $user->fresh()->password));
 
         $this->assertTrue(Auth::validate([
             'employee_id' => 'EMP-7003',
-            'password' => 'a-brand-new-secret',
+            'password' => 'Brand-new-secret-4',
         ]));
     }
 
@@ -242,7 +242,7 @@ class UserManagementTest extends TestCase
 
         $this->actingAs($this->admin())
             ->put("/users/{$user->id}/password", [
-                'password' => 'a-brand-new-secret',
+                'password' => 'Brand-new-secret-4',
                 'password_confirmation' => 'something-else',
             ])
             ->assertSessionHasErrors('password', null, 'updatePassword');

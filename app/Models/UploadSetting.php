@@ -66,7 +66,7 @@ class UploadSetting extends Model
 
     protected $fillable = [
         'scope', 'min_size_kb', 'max_size_kb', 'allowed_types',
-        'max_files_per_upload', 'max_archive_size_kb',
+        'max_files_per_upload', 'default_quota_bytes', 'max_archive_size_kb',
         'max_archive_entries', 'max_extracted_kb', 'max_archive_depth',
         'allow_nested_archives', 'updated_by_id', 'updated_by_name',
     ];
@@ -76,6 +76,7 @@ class UploadSetting extends Model
         'min_size_kb' => 'integer',
         'max_size_kb' => 'integer',
         'max_files_per_upload' => 'integer',
+        'default_quota_bytes' => 'integer',
         'max_archive_size_kb' => 'integer',
         'max_archive_entries' => 'integer',
         'max_extracted_kb' => 'integer',

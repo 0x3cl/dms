@@ -6,6 +6,7 @@ import Button from '../../components/Button';
 import Card from '../../components/Card';
 import ConfirmActionModal from '../../components/ConfirmActionModal';
 import SearchableSelect from '../../components/SearchableSelect';
+import StorageAllowance from '../../components/StorageAllowance';
 import useConfirmSubmit from '../../composables/useConfirmSubmit';
 import useTabbedErrors from '../../composables/useTabbedErrors';
 import useUrlTab from '../../composables/useUrlTab';
@@ -27,7 +28,7 @@ import useUrlTab from '../../composables/useUrlTab';
  */
 export default defineComponent({
     name: 'UserForm',
-    components: { AdminShell, AvatarField, Button, Card, ConfirmActionModal, Head, SearchableSelect },
+    components: { AdminShell, AvatarField, Button, Card, ConfirmActionModal, Head, SearchableSelect, StorageAllowance },
     props: {
         user: { type: Object, default: null },
         divisions: { type: Array, default: () => [] },
@@ -35,6 +36,10 @@ export default defineComponent({
         defaultRole: { type: String, default: 'Staff' },
         holdings: { type: Object, default: null },
         transferTargets: { type: Array, default: () => [] },
+        // What this account is using, and the office-wide ceiling the blank
+        // field falls back to.
+        storage: { type: Object, default: null },
+        defaultQuotaBytes: { type: Number, default: 0 },
         can: { type: Object, default: () => ({}) },
     },
     setup(props) {
@@ -54,6 +59,9 @@ export default defineComponent({
             division_id: props.user?.division_id ?? '',
             section_id: props.user?.section_id ?? '',
             role: props.user?.role ?? props.defaultRole,
+            // Blank means "the office default", which is why it is null and
+            // not 0 — a typed 0 is an override meaning no ceiling at all.
+            storage_quota_mb: props.user?.storage_quota_mb ?? null,
             // On the create form the avatar rides along with the account,
             // because a person and their face arrive together and there is no
             // account yet to post one to. On an existing account AvatarField
@@ -113,7 +121,7 @@ export default defineComponent({
         useTabbedErrors(form, tab, {
             personal: [
                 'first_name', 'last_name', 'employee_id', 'email',
-                'division_id', 'section_id', 'role', 'profile_image', 'avatar_seed',
+                'division_id', 'section_id', 'role', 'storage_quota_mb', 'profile_image', 'avatar_seed',
             ],
             security: ['password', 'password_confirmation'],
         });
@@ -233,6 +241,22 @@ export default defineComponent({
                     <p v-if="form.errors.role" class="error">{{ form.errors.role }}</p>
                     <p v-if="can.editRole === false" class="mt-1 text-xs text-slate-500">You cannot change this role — it is either your own account or the only {{ 'SUPERADMIN' }} left. Another administrator can do it.</p>
                     <p v-else class="mt-1 text-xs text-slate-500">The role decides which modules this account reaches. Manage what each one carries under Roles and Permissions.</p>
+                </div>
+
+                <div class="border-t border-slate-200 pt-5 md:col-span-2">
+                    <label class="block">
+                        <span class="text-sm font-semibold text-slate-700">Storage allowance (MB)</span>
+                        <input v-model="form.storage_quota_mb" type="number" min="0" class="field mt-2" :class="{ 'border-rose-400': form.errors.storage_quota_mb }" placeholder="Office default" />
+                    </label>
+                    <p v-if="form.errors.storage_quota_mb" class="error">{{ form.errors.storage_quota_mb }}</p>
+                    <p v-else class="mt-1 text-xs text-slate-500">
+                        Leave blank to use the office default
+                        (<template v-if="defaultQuotaBytes > 0">{{ Math.floor(defaultQuotaBytes / 1048576) }} MB</template><template v-else>no limit</template>).
+                        Enter 0 to give this one account no limit. Deleted files and superseded versions count against it.
+                    </p>
+                    <div v-if="storage" class="mt-4">
+                        <StorageAllowance :storage="storage" subject="This account" compact />
+                    </div>
                 </div>
 
                 <template v-if="!isEditing">

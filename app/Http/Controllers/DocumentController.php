@@ -23,9 +23,11 @@ use App\Models\User;
 use App\Notifications\PrivateDocumentShared;
 use App\Services\Access\AccessResolver;
 use App\Services\Documents\DocumentRegistrar;
+use App\Services\Documents\DocumentRelations;
 use App\Services\Documents\DocumentStampService;
 use App\Services\Documents\QrLabelService;
 use App\Services\Files\DeletionConfirmation;
+use App\Services\Files\DuplicateFinder;
 use App\Services\Files\FileEventRecorder;
 use App\Services\Files\FileManager;
 use App\Services\Files\FilePreview;
@@ -35,6 +37,8 @@ use App\Services\Files\FolderService;
 use App\Services\Files\SharingService;
 use App\Services\Files\UploadPolicy;
 use App\Services\TrackingCodeService;
+use App\Support\CsvStream;
+use App\Support\Notifier;
 use App\Support\VersionedFilename;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -42,7 +46,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -68,6 +71,8 @@ class DocumentController extends Controller
         private readonly FileManager $fileManager,
         private readonly FileVersionService $versions,
         private readonly DeletionConfirmation $confirmation,
+        private readonly DuplicateFinder $duplicates,
+        private readonly DocumentRelations $relations,
     ) {}
 
     /**
@@ -594,7 +599,7 @@ class DocumentController extends Controller
      * PNG. Both encode the same tracking URL; they differ only in what each is
      * good at.
      */
-    public function success(string $code, string $file_name): Response
+    public function success(Request $request, string $code, string $file_name): Response
     {
         $document = Document::query()->where('code', $code)->firstOrFail();
 
@@ -628,6 +633,17 @@ class DocumentController extends Controller
                 && $target !== $trackingUrl,
             'visibility' => $document->visibility->value,
             'visibilityLabel' => $document->visibility->label(),
+            /*
+             * The same bytes, already on record. This screen is where it
+             * belongs rather than in the flash the upload redirects through:
+             * the uploader is looking at what they just filed, with room for
+             * a sentence, and a duplicate is something to know rather than
+             * something to act on. It is resolved for *this* reader, so a
+             * match they may not see is not reported at all.
+             */
+            'duplicateNotice' => $document->file
+                ? $this->duplicates->noticeFor($document->file, $request->user())
+                : null,
         ]);
     }
 
@@ -823,7 +839,26 @@ class DocumentController extends Controller
             ]);
         }
 
-        return Inertia::render('documents/show', $this->showPayload($document));
+        /*
+         * Whether this reader arrived by pointing a camera at the label.
+         *
+         * It is the one context in which the system can be fairly sure the
+         * person is *holding the document* — which is exactly the fact only
+         * they can assert, and the whole reason `DocumentAction::Received` is
+         * `postable()` while `Downloaded` never will be. So the page offers
+         * the acknowledgement in one tap instead of leaving it three clicks
+         * deep behind Log action, which is where it has been sitting while
+         * the labels were printed to be scanned.
+         *
+         * Taken from the *method* rather than from a flag the page sends:
+         * `method` is already validated against the three the card knows,
+         * and a parameter the browser could set would make "they scanned it"
+         * something a URL asserts rather than something that happened.
+         */
+        return Inertia::render('documents/show', [
+            ...$this->showPayload($document),
+            'scanned' => in_array($method, ['scan', 'upload'], true),
+        ]);
     }
 
     public function edit(Request $request, Document $document): Response|RedirectResponse
@@ -1184,7 +1219,7 @@ class DocumentController extends Controller
          * existing document is the same fact arriving later.
          */
         if ($notify->isNotEmpty()) {
-            Notification::send($notify, new PrivateDocumentShared($document, $user));
+            Notifier::send($notify, new PrivateDocumentShared($document, $user));
         }
 
         /*
@@ -1286,23 +1321,148 @@ class DocumentController extends Controller
 
         $this->confirmation->assert($request, DeletionConfirmation::PURPOSE_WITHDRAW, $validated['confirmation']);
 
+        return to_route('documents.index')->with('success', $this->destroyOne($request, $document)
+            ? 'Document withdrawn, and its file moved to the trash. You can restore it from the Deleted tab.'
+            : 'Document withdrawn. You can restore it from the Deleted tab.');
+    }
+
+    /**
+     * One withdrawal, with no confirmation and no answer.
+     *
+     * `destroy()`'s body, lifted so the batch above cannot restate it — and
+     * what would be lost in a restatement is the pairing: a document and its
+     * file are deleted as **one act**, keyed on the same `deleted_batch`, so
+     * restoring either brings both back. A bulk route that called
+     * `$document->delete()` would leave every one of those files sitting in
+     * My Files, which is the exact state that pairing exists to end.
+     *
+     * Authorization is the caller's: `destroy()` has already asked `owns()`,
+     * and the batch narrows its query to this account's own rows.
+     *
+     * @return bool whether the file went to the trash with it
+     */
+    private function destroyOne(Request $request, Document $document): bool
+    {
         $file = $document->file()->first();
         $user = $request->user();
 
         if ($file !== null && $this->access->allows($user, $file, FileAbility::Delete)) {
-            // Withdraws this document with it, stamped as one delete.
             $this->fileManager->delete($user, $file, $request);
 
-            return to_route('documents.index')->with(
-                'success',
-                'Document withdrawn, and its file moved to the trash. You can restore it from the Deleted tab.',
-            );
+            return true;
         }
 
         $document->delete();
 
-        return to_route('documents.index')
-            ->with('success', 'Document withdrawn. You can restore it from the Deleted tab.');
+        return false;
+    }
+
+    /**
+     * The same withdrawal, over a batch.
+     *
+     * A register of a thousand rows is tidied in batches, and withdrawing
+     * twenty documents one dialog at a time is the work this removes. What it
+     * must not become is a *looser* door than the single one, so three things
+     * are held exactly as `destroy()` holds them.
+     *
+     * **One confirmation code, asserted once, before anything is touched.**
+     * The code is bound to the act rather than to the subject — it is the
+     * reader's deliberate "yes, this" — and a code per document would be
+     * twenty dialogs again under another name. It is spent up front, so a
+     * wrong code costs nothing and reveals nothing.
+     *
+     * **Ownership is checked per document**, not for the batch: a selection
+     * that happens to include somebody else's row withdraws the reader's own
+     * and silently leaves the rest, exactly as a code they do not own would
+     * 404 on the single route. The count of what was skipped is reported,
+     * because a batch that quietly does less than it was asked to is worse
+     * than one that refuses.
+     *
+     * **Each withdrawal goes through `destroyOne()`**, which is `destroy()`'s
+     * body — the file and the document are taken as one act, keyed on the
+     * same `deleted_batch`, because that pairing is the thing a second
+     * implementation here would quietly drop.
+     */
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'codes' => ['required', 'array', 'min:1', 'max:200'],
+            'codes.*' => ['string', 'max:64'],
+            'confirmation' => ['required', 'string', 'size:4'],
+        ]);
+
+        $this->confirmation->assert($request, DeletionConfirmation::PURPOSE_WITHDRAW, $validated['confirmation']);
+
+        $user = $request->user();
+        $documents = Document::query()
+            ->whereIn('code', $validated['codes'])
+            ->where('user_id', $user->id)
+            ->get();
+
+        $withdrawn = 0;
+
+        foreach ($documents as $document) {
+            $this->destroyOne($request, $document);
+            $withdrawn++;
+        }
+
+        $skipped = count(array_unique($validated['codes'])) - $withdrawn;
+
+        return to_route('documents.index')->with('success', $withdrawn.' document'.($withdrawn === 1 ? '' : 's')
+            .' withdrawn. You can restore '.($withdrawn === 1 ? 'it' : 'them').' from the Deleted tab.'
+            .($skipped > 0 ? ' '.$skipped.' of the documents you chose are not yours to withdraw, and were left alone.' : ''));
+    }
+
+    /**
+     * Tag people on a batch of documents.
+     *
+     * The upload form and the edit form are where a recipient list is made
+     * and corrected; this is neither a third place nor a looser one. It is
+     * the **same** path — `DocumentRegistrar::tag()`, which is the one place
+     * a revoked row is revived rather than re-inserted — applied to several
+     * subjects, and it only ever *adds*. Removing somebody is deliberately
+     * not offered over a batch: a removal is a decision about one document
+     * and one person, it writes a trail row naming them, and a selection is
+     * exactly the wrong granularity for it.
+     *
+     * Gated on the document's own `owns()`, per row, for the reason
+     * `destroyRecipient()` is: deciding who may open a document belongs to
+     * whoever filed it.
+     */
+    public function bulkTag(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'codes' => ['required', 'array', 'min:1', 'max:200'],
+            'codes.*' => ['string', 'max:64'],
+            'recipients' => ['required', 'array', 'min:1'],
+            'recipients.*' => ['integer', 'exists:users,id'],
+        ]);
+
+        $user = $request->user();
+        $documents = Document::query()
+            ->whereIn('code', $validated['codes'])
+            ->where('user_id', $user->id)
+            ->get();
+
+        $people = User::query()->whereIn('id', $validated['recipients'])->get();
+        $tagged = 0;
+
+        foreach ($documents as $document) {
+            /*
+             * Notifications are sent after the tagging of each document
+             * rather than batched, because `tag()` owns that pairing — one
+             * place decides who is newly tagged and therefore who is told,
+             * and a batch that worked it out again here would be the second
+             * statement of it.
+             */
+            $this->registrar->tag($document, $people, notify: true);
+            $tagged++;
+        }
+
+        $skipped = count(array_unique($validated['codes'])) - $tagged;
+
+        return back()->with('success', 'Tagged on '.$tagged.' document'.($tagged === 1 ? '' : 's').'.'
+            .($skipped > 0 ? ' '.$skipped.' are not yours to change, and were left alone.' : ''));
     }
 
     /**
@@ -1444,9 +1604,8 @@ class DocumentController extends Controller
         $search = $request->string('search')->toString();
 
         return Inertia::render('documents/download-logs', [
-            'downloads' => DocumentDownload::query()
+            'downloads' => $this->downloadLogQuery($request)
                 ->with('document:id,title,code')
-                ->matching($search)
                 ->latest('downloaded_at')
                 ->paginate($entries)
                 ->withQueryString(),
@@ -1455,6 +1614,58 @@ class DocumentController extends Controller
                 'search' => $search,
             ],
         ]);
+    }
+
+    /**
+     * The filtered register, as one builder — asked by the page and by the
+     * export, so a filter can never be on the screen and missing from the
+     * file.
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<DocumentDownload>
+     */
+    private function downloadLogQuery(Request $request): \Illuminate\Database\Eloquent\Builder
+    {
+        return DocumentDownload::query()->matching($request->string('search')->toString());
+    }
+
+    /**
+     * The register, as a file.
+     *
+     * This is the report that answers *whose hands a copy ended up in*, so it
+     * is the one that carries the IP address — which is also why it is behind
+     * `download-logs.read` and why the document trail, shown to everyone who
+     * can read a document, is not merged with it.
+     *
+     * Every column but the document's own is a snapshot taken when the copy
+     * left the server. A row therefore still names the division somebody sat
+     * in two years ago, which is the whole reason these tables do not join.
+     */
+    public function exportDownloadLogs(Request $request): StreamedResponse
+    {
+        $query = $this->downloadLogQuery($request);
+
+        return CsvStream::download(
+            'download-register-'.now()->format('Y-m-d').'.csv',
+            ['When', 'Document', 'Tracking code', 'Taken by', 'Employee ID', 'Account ID', 'Division', 'Section', 'IP address'],
+            function (callable $write) use ($query): void {
+                $query->with('document:id,title,code')
+                    ->orderBy('id')
+                    ->lazyById(500)
+                    ->each(function (DocumentDownload $row) use ($write): void {
+                        $write([
+                            $row->downloaded_at,
+                            $row->document?->title,
+                            $row->document?->code,
+                            $row->user_name,
+                            $row->user_employee_id,
+                            $row->user_id,
+                            $row->division_name,
+                            $row->section_name,
+                            $row->ip_address,
+                        ]);
+                    });
+            },
+        );
     }
 
     /**
@@ -2050,6 +2261,24 @@ class DocumentController extends Controller
             // still here on the link's authority, not the document's.
             'commentsEnabled' => $link === null && (bool) $document->comments_enabled,
             /*
+             * What this document stands to, in both directions, as this
+             * reader may be told it.
+             *
+             * Shipped **empty to a link holder**, exactly as the trail, the
+             * thread and the version history are: a token buys the bytes on
+             * its own term and nothing about the record around them. A list
+             * of what else a document relates to is a map of the register.
+             */
+            'relations' => $link === null ? $this->relations->forDocument($document, request()->user()) : [],
+            'relationKinds' => \App\Enums\DocumentRelation::options(),
+            /*
+             * The one relation that changes how the document itself should
+             * be read, stated at the top rather than left in a panel: a
+             * reader acting on a superseded document is the reader this
+             * whole feature is for.
+             */
+            'supersededBy' => $link === null ? $this->relations->supersededBy($document, request()->user()) : null,
+            /*
              * Here on a link rather than on the document's own rule.
              *
              * The page needs it for two different things: to hide what the
@@ -2247,7 +2476,7 @@ class DocumentController extends Controller
         $notify = $this->tagFromLinkDialog($request, $document, $validated);
 
         if ($notify->isNotEmpty()) {
-            Notification::send($notify, new PrivateDocumentShared($document, $request->user()));
+            Notifier::send($notify, new PrivateDocumentShared($document, $request->user()));
         }
 
         return back()->with('success', 'Share link created: '.$link->url());
@@ -2311,7 +2540,7 @@ class DocumentController extends Controller
         $notify = $this->tagFromLinkDialog($request, $document, $validated);
 
         if ($notify->isNotEmpty()) {
-            Notification::send($notify, new PrivateDocumentShared($document, $request->user()));
+            Notifier::send($notify, new PrivateDocumentShared($document, $request->user()));
         }
 
         return back()->with('success', 'Share link updated.');

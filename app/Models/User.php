@@ -50,6 +50,7 @@ class User extends Authenticatable implements DeclaresDependents
         'last_name',
         'name',
         'email',
+        'email_notifications', 'storage_quota_bytes',
         'division_id',
         'section_id',
         'profile_image',
@@ -63,6 +64,11 @@ class User extends Authenticatable implements DeclaresDependents
     protected $hidden = [
         'password',
         'remember_token',
+        // The shared secret *is* a credential and the recovery codes are
+        // passwords by another name, so neither may ever be serialised into
+        // a page's props by something that forgot to select narrowly.
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     /**
@@ -72,6 +78,18 @@ class User extends Authenticatable implements DeclaresDependents
     {
         return [
             'password' => 'hashed',
+            'email_notifications' => 'boolean',
+            /*
+             * Encrypted at the model rather than at the column, so a value
+             * cannot reach the database in the clear by way of a writer that
+             * did not know to encrypt it. `APP_KEY` is therefore what these
+             * rest under — the same key the Cloud Backup credentials rest
+             * under, and the same consequence: restored under a different
+             * key, everybody re-enrols.
+             */
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
         ];
     }
 
@@ -261,6 +279,31 @@ class User extends Authenticatable implements DeclaresDependents
      * drift this prevents.
      */
     public const CLOSED_SUFFIX = '(closed account)';
+
+    /**
+     * May this account be emailed about something that happened?
+     *
+     * Two conditions, and the first is the one easily forgotten: `email` is
+     * **nullable** here, because an account signs in with its employee ID and
+     * only needs an address to reset its own password. A great many accounts
+     * will never have one, and the bell is still their notification.
+     *
+     * A closed account is excluded. Its notifications go on being written —
+     * the rows are history — but mailing somebody who can no longer sign in
+     * invites them to follow a link to a login they will never pass.
+     */
+    public function wantsEmail(): bool
+    {
+        return filled($this->email)
+            && $this->email_notifications !== false
+            && $this->deleted_at === null;
+    }
+
+    /** Is a second factor in force for this account? */
+    public function hasTwoFactor(): bool
+    {
+        return $this->two_factor_secret !== null && $this->two_factor_confirmed_at !== null;
+    }
 
     /** The name to show, qualified when the account can no longer sign in. */
     public function displayName(): string

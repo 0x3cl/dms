@@ -99,6 +99,18 @@ class HandleInertiaRequests extends Middleware
              */
             'accessRequest' => fn (): ?array => $request->session()->get('access_request'),
             /*
+             * Recovery codes, the one time they exist outside somebody's
+             * hands.
+             *
+             * A sibling prop for the same reason `accessRequest` is one:
+             * `success` and `error` being the only two flash *messages* is a
+             * rule, and a list of one-time passwords is not a message. They
+             * are stored hashed, so this is the only moment they can be
+             * shown at all — which is why the page that receives them says
+             * so rather than offering a way back to them.
+             */
+            'recoveryCodes' => fn (): ?array => $request->session()->get('recoveryCodes'),
+            /*
              * Just the count, so the header badge is right before anybody
              * clicks. The rows themselves are fetched by the modal — a
              * worklist opened occasionally should not ride on every page.

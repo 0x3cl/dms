@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\ConfirmablePasswordController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Http\Controllers\Auth\TwoFactorController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -39,6 +40,22 @@ Route::middleware('guest')->group(function () {
 
     Route::get('reset-password/{token}', [NewPasswordController::class, 'create'])->name('password.reset');
     Route::post('reset-password', [NewPasswordController::class, 'store'])->name('password.store');
+
+    /*
+     * The second step of a sign-in, and it belongs in the `guest` group
+     * because that is exactly what somebody halfway through one is: the
+     * password has been accepted and the session taken straight back off, so
+     * there is no account on the request. The controller refuses anything
+     * with no pending id in the session, which is what keeps this from being
+     * a door of its own.
+     *
+     * Throttled on the same five-attempt budget the password is, because six
+     * digits is a keyspace somebody can walk.
+     */
+    Route::middleware('throttle:6,1')->group(function () {
+        Route::get('two-factor', [TwoFactorController::class, 'challenge'])->name('two-factor.challenge');
+        Route::post('two-factor', [TwoFactorController::class, 'verify'])->name('two-factor.verify');
+    });
 });
 
 Route::middleware('auth')->group(function () {
@@ -48,4 +65,15 @@ Route::middleware('auth')->group(function () {
     Route::put('password', [PasswordController::class, 'update'])->name('password.update');
 
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+
+    /*
+     * Enrolling in a second factor, and giving it up. No permission of its
+     * own and none is wanted: this is a property of *your* account, like
+     * your password and your avatar, and a module checkbox for it would be
+     * somebody else deciding how you protect your own sign-in.
+     */
+    Route::post('two-factor/enable', [TwoFactorController::class, 'enable'])->name('two-factor.enable');
+    Route::post('two-factor/confirm', [TwoFactorController::class, 'confirm'])->name('two-factor.confirm');
+    Route::post('two-factor/recovery-codes', [TwoFactorController::class, 'regenerate'])->name('two-factor.recovery');
+    Route::delete('two-factor', [TwoFactorController::class, 'disable'])->name('two-factor.disable');
 });

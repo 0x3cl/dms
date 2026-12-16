@@ -238,8 +238,8 @@ class RolePermissionTest extends TestCase
                 'division_id' => $division->id,
                 'section_id' => $section->id,
                 'role' => Roles::STAFF,
-                'password' => 'password',
-                'password_confirmation' => 'password',
+                'password' => 'Seeded-secret-7',
+                'password_confirmation' => 'Seeded-secret-7',
             ])->assertSessionHasNoErrors();
 
         $user = User::where('employee_id', 'EMP-9999')->firstOrFail();

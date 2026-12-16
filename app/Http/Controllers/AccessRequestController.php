@@ -11,12 +11,12 @@ use App\Notifications\DocumentAccessDecided;
 use App\Notifications\DocumentAccessRequested;
 use App\Services\Access\AccessResolver;
 use App\Services\Documents\DocumentRegistrar;
+use App\Support\Notifier;
 use App\Support\Roles;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rule;
 
 /**
@@ -130,7 +130,7 @@ class AccessRequestController extends Controller
         $accessRequest = AccessRequest::open($document, $user, $validated['message'] ?? null);
 
         if ($document->user) {
-            Notification::send($document->user, new DocumentAccessRequested($accessRequest));
+            Notifier::send($document->user, new DocumentAccessRequested($accessRequest));
         }
 
         return back()->with('success', 'Your request has been sent to the uploader.');
@@ -188,7 +188,7 @@ class AccessRequestController extends Controller
         }
 
         if ($accessRequest->requester) {
-            Notification::send($accessRequest->requester, new DocumentAccessDecided($accessRequest->fresh()));
+            Notifier::send($accessRequest->requester, new DocumentAccessDecided($accessRequest->fresh()));
         }
 
         return back()->with('success', $status === AccessRequestStatus::Granted

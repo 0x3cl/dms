@@ -299,7 +299,10 @@ class ArchiveSafetyTest extends TestCase
         $user = User::factory()->create();
         $archive = $this->archiveFor($user, ['fine.pdf' => 'x']);
 
-        UploadSetting::query()->where('scope', UploadSetting::SCOPE)
+        // Through the model, not the query builder: a mass update fires no
+        // model events, so `UploadSetting`'s cache-busting `saved` hook never
+        // runs and `current()` goes on answering with the row it read before.
+        UploadSetting::query()->where('scope', UploadSetting::SCOPE)->sole()
             ->update(['max_archive_entries' => 0]);
 
         try {

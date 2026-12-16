@@ -31,6 +31,7 @@ Defined once, in `app/Http/Middleware/HandleInertiaRequests::share()`:
 | `auth.user` | `{ id, name, employee_id, division, section }`, or `null` when signed out. Hand-picked, not the model. |
 | `auth.expires_at` | When this session goes stale if nothing else is asked of the server, in unix milliseconds; `null` when signed out. The page counts down to **this** rather than watching the pointer — the framework slides the expiry on requests a page makes by itself, so a client-side idle tracker disagrees with the server in both directions. See `resources/js/session.js`. |
 | `notifications` | Lazy. `{ items: [{ id, message, url, read, created_at }], unread }` from `NotificationController::feedFor()`. |
+| `recoveryCodes` | A one-shot sibling prop, not a third flash key: the ten two-factor recovery codes, shown exactly once because they are stored hashed. |
 | `flash.success` / `flash.error` | Lazy session reads. These are the **only** two flash keys in the app. A `success` raises a `ToastStack` toast; an `error` opens `FeedbackModal`. |
 | `accessRequest` | Lazy. The tracking code a reader was just refused, in its own session key, so the refusal page can offer "ask the uploader". Never the title — that would disclose the subject of a document to somebody just told they may not read it. |
 | `accessRequests.pending` | Eager count of requests addressed to the signed-in user, for the badge on `AccessRequestsMenu`. The worklist itself is **fetched** from `/access-requests`, not shipped on every page. |
@@ -70,7 +71,9 @@ one row and one account.
 
 ### Tables
 
-**`users`** — `id`, `public_id`, `employee_id` (unique, the sign-in credential), `first_name`, `last_name`, `name`, `email` (nullable, unique; exists only for password reset), `division_id`, `section_id`, `profile_image`, `avatar_seed`, `password`, `remember_token`, timestamps, `deleted_at`.
+**`users`** — `id`, `public_id`, `employee_id` (unique, the sign-in credential), `first_name`, `last_name`, `name`, `email` (nullable, unique; exists for password reset and now for notifications), `email_notifications` (default **true**), `division_id`, `section_id`, `profile_image`, `avatar_seed`, `storage_quota_bytes` (nullable — null is "the office default", a real 0 is "this account is unbounded"), `two_factor_secret` (encrypted) + `two_factor_recovery_codes` (encrypted, **hashed** entries) + `two_factor_confirmed_at`, `password`, `remember_token`, timestamps, `deleted_at`.
+
+**`sign_in_attempts`** — `id`, `user_id` (`nullOnDelete`), `identifier` (**as typed**, so an attempt against an identifier that does not exist is still recorded), `succeeded`, `ip_address`, `user_agent` (bounded to 512), `occurred_at`, timestamps, three indexes. No password material, ever.
 
 `profile_image` and `avatar_seed` are the two halves of one answer and are **exclusive**: a path on the `public` disk, or the seed of a generated avatar. Both null is the normal state and means "generate a face from `name`" — see `documentation/modules/account.md`.
 
@@ -138,13 +141,17 @@ The grantee keys cascade, unlike every key on an audit row: a share is a live gr
 
 See `documentation/modules/sharing.md` for the resolution order, the inheritance rules and why every refusal on these routes is a 404.
 
-**`document_recipients`** — `id`, `document_id`, `user_id`, `notified_at`, timestamps, `unique(document_id, user_id)`. The pivot behind `Document::recipients()` ⇄ `User::receivedDocuments()`. The unique pair is new: the same person could be attached twice, which notified them twice and duplicated every visibility check that counted those rows.
+**`document_recipients`** — `id`, `document_id`, `user_id`, `notified_at`, `revoked_at` + `revoked_by`, `reminded_at` (indexed — stamped per person per document by `documents:remind`, so nobody is chased twice inside a window), timestamps, `unique(document_id, user_id)`. The pivot behind `Document::recipients()` ⇄ `User::receivedDocuments()`. The unique pair is new: the same person could be attached twice, which notified them twice and duplicated every visibility check that counted those rows.
 
 **`divisions`** — `id`, `code` (unique), `name` (unique), `description`, timestamps. **`sections`** — `id`, `division_id`, `code`, `name`, `description`, timestamps, `unique(division_id, code)` and `unique(division_id, name)`.
 
 A `code` is the short, stable handle: it survives a rename, which is what makes it safe to print or compare across systems. The section constraints are per division because two divisions may each run a "Records" section — and before they existed, one division could hold the same section twice and quietly split that office's staff and audit rows between two rows.
 
-**`upload_settings`** — `id`, `scope` (unique), `allowed_types` (json: an entry per permitted extension with its own min/max window), `min_size_kb`, `max_size_kb`, archive limits (`max_files_per_upload`, `max_archive_size_kb`, `max_archive_entries`, `max_extracted_kb`, `max_archive_depth`, `allow_nested_archives`), `updated_by_id` + `updated_by_name`, timestamps.
+**`upload_settings`** — `id`, `scope` (unique), `allowed_types` (json: an entry per permitted extension with its own min/max window), `min_size_kb`, `max_size_kb`, archive limits (`max_files_per_upload`, `max_archive_size_kb`, `max_archive_entries`, `max_extracted_kb`, `max_archive_depth`, `allow_nested_archives`), `default_quota_bytes` (0 = no ceiling), `updated_by_id` + `updated_by_name`, timestamps.
+
+**`document_relations`** — `id`, `from_document_id` + `to_document_id` (**both `cascadeOnDelete`** — half a relation is a sentence about a document that is gone), `kind`, `created_by` (`nullOnDelete`) + `created_by_name`, timestamps, `unique(from_document_id, to_document_id, kind)`.
+
+**`file_texts`** — `id`, `file_id` (**`cascadeOnDelete`**), `version`, `source` (`plain`/`word`/`sheet`/`pdf`/`ocr`), `characters`, `body` (`longText`, FULLTEXT-indexed), `extracted_at`, timestamps, `unique(file_id, version)`. Derived from the bytes like a thumbnail, never an authorization subject; the search clause lives **inside** `File::scopeMatching()` and `Document::scopeMatching()`.
 
 **One row**, and `scope` survives only as its unique key so "there is exactly one policy" is a constraint the database enforces — nothing branches on it. `allowed_types` is the one list an administrator edits; the MIME types an extension may legitimately sniff as, and the refusal of program and script formats, live in `App\Support\FileTypes` in code, because neither is an office decision. The legacy `allowed_extensions`, `allowed_mime_types` and `prohibited_extensions` columns were merged into it by `2026_11_11_000003_unify_the_upload_policy`, which **widens and never narrows**. See `documentation/modules/upload-settings.md`.
 
@@ -308,10 +315,13 @@ No URL is minted at all when `app.url` names a host the internet cannot resolve 
 | `uploaded` | Uploaded | `store` |
 | `viewed` | Viewed file | `accessFile` with `view` |
 | `downloaded` | Downloaded file | `accessFile` with `download` |
-| `received` | Received | posted from the Log action form, once per user |
+| `received` | Received | posted from the Log action form, or from **Mark received** on a page reached by scanning. It **repeats**: a document reaches the same person as paper on Monday and as a re-sent copy on Friday |
 | `acknowledged`, `reviewed`, `returned` | Acknowledged / Forwarded, Reviewed, Returned | `DocumentLogController@store` |
 | `link_shared`, `link_regenerated`, `link_revoked` | Shared by link, Share link address replaced, Share link revoked | `DocumentController`, when a link is minted, re-addressed or revoked |
 | `file_replaced` | File replaced | `FileManager::replace()` / `::revertTo()`, for a tracked document |
+| `related`, `unrelated` | Related / Relation removed | `DocumentRelations`, **one row at each end** |
+| `reclassified` | Reclassified | `DocumentRegistrar::reclassify()` |
+| `commented` | Commented | the comment panel |
 
 `DocumentAction::postable()` is the subset a user may submit through the hand-off form; everything else is written by the system when it happens. The endpoint used to validate `action` as `string|max:255`, so a client could post any text — including a forged receipt it had not earned.
 

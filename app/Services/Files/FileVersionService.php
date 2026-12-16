@@ -48,6 +48,7 @@ class FileVersionService
     public function __construct(
         private readonly FileStorage $storage,
         private readonly ThumbnailGenerator $thumbnails,
+        private readonly TextIndex $text,
     ) {}
 
     /**
@@ -248,6 +249,10 @@ class FileVersionService
         if ($this->thumbnails->supports($file)) {
             $this->thumbnails->generate($file);
         }
+
+        // A replacement gets its own row, keyed on the new version: the text a
+        // reader searched last week belongs to the version they downloaded.
+        $this->text->index($file);
     }
 
     private function nextVersion(File $file): int
