@@ -101,7 +101,7 @@ final class EditorHtml
         'ol' => [],
         'li' => [],
         'a' => ['href'],
-        'table' => [],
+        'table' => ['border'],
         'tr' => [],
         'td' => ['colspan'],
         /*
@@ -463,6 +463,7 @@ final class EditorHtml
             'height' => self::pixelsOf($node, 'height'),
             'data-wrap' => self::wrapOf($node),
             'colspan' => self::spanOf($node, 'colspan'),
+            'border' => self::tableBorderOf($node),
             'style' => self::typographyOf($node),
             default => null,
         };
@@ -729,6 +730,31 @@ final class EditorHtml
         }
 
         return false;
+    }
+
+    /**
+     * Whether a table is ruled, as the one value that survives the trip.
+     *
+     * **A boolean and not a width, a colour or a style**, because this has to
+     * be the same subset in both directions and `border="1"` is the whole of
+     * what PHPWord's HTML parser turns into `w:tblBorders` — a CSS `border`
+     * on the element produces nothing at all, which is how a bordered table
+     * came to be saved without its rules. Its reader hands back a
+     * `Style\Table` carrying a border size, so the attribute is written out
+     * again on the way in; anything finer would be a line somebody could see
+     * on the surface and not in the document.
+     *
+     * Present at any value means ruled, which is the HTML reading of it, and
+     * the value is normalised to `1` so a document cannot carry two spellings
+     * of one fact.
+     */
+    private static function tableBorderOf(DOMElement $node): ?string
+    {
+        if (! $node->hasAttribute('border')) {
+            return null;
+        }
+
+        return trim($node->getAttribute('border')) === '0' ? null : '1';
     }
 
     private static function spanOf(DOMElement $node, string $attribute): ?string

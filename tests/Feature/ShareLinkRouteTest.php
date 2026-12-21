@@ -261,7 +261,63 @@ class ShareLinkRouteTest extends TestCase
 
         $this->assertFalse($after['needsIdentity'] ?? false);
         $this->assertSame('Maria Santos', $after['visitor']['name']);
-        $this->assertFalse($after['visitor']['anonymous']);
+    }
+
+    /**
+     * A name is required, and the page stays shut without one.
+     *
+     * "Stay anonymous" used to be a second button here, minting a generated
+     * handle. It is gone, and the refusal has to be the server's: a field the
+     * page merely marks required is a rule only the page keeps, and this one
+     * decides whether an audit row can name anybody.
+     */
+    public function test_a_visitor_must_give_a_name(): void
+    {
+        $owner = User::factory()->create();
+        $file = app(FileStorage::class)->store(
+            UploadedFile::fake()->create('report.pdf', 8, 'application/pdf'),
+            app(FolderService::class)->rootFor($owner),
+            $owner,
+        );
+        $link = app(SharingService::class)->createLink($file, ShareAbility::Download, $owner);
+        Auth::logout();
+
+        foreach ([null, '', '   ', 'x'] as $answer) {
+            $this->post("/s/{$link->token}/identify", ['name' => $answer])
+                ->assertSessionHasErrors('name');
+        }
+
+        // No cookie, so the prompt is still the whole page and no view has
+        // been spent against the link's cap.
+        $this->assertTrue($this->get("/s/{$link->token}")->viewData('page')['props']['needsIdentity']);
+        $this->assertSame(0, $link->fresh()->view_count);
+    }
+
+    /**
+     * A cookie minted while declining was allowed asks again.
+     *
+     * Those are exactly the rows the trail cannot use, and the cookie lasts a
+     * year — honouring it would let the removed rule go on writing them long
+     * after the button went.
+     */
+    public function test_an_old_anonymous_cookie_is_asked_again(): void
+    {
+        $owner = User::factory()->create();
+        $file = app(FileStorage::class)->store(
+            UploadedFile::fake()->create('report.pdf', 8, 'application/pdf'),
+            app(FolderService::class)->rootFor($owner),
+            $owner,
+        );
+        $link = app(SharingService::class)->createLink($file, ShareAbility::Download, $owner);
+        Auth::logout();
+
+        $this->withCookies([GuestIdentity::COOKIE => (string) json_encode([
+            'handle' => 'abcdef0123456789',
+            'name' => 'Anonymous Nightwatch',
+            'anonymous' => true,
+        ])]);
+
+        $this->assertTrue($this->get("/s/{$link->token}")->viewData('page')['props']['needsIdentity']);
     }
 
     /** A signed-in reader is never asked: they already have a name. */
@@ -944,7 +1000,7 @@ class ShareLinkRouteTest extends TestCase
      * encrypts whatever it is handed and passing ciphertext back encrypts it
      * twice.
      */
-    private function sayWhoYouAre(ShareLink $link, ?string $name = null): void
+    private function sayWhoYouAre(ShareLink $link, string $name = 'Link Visitor'): void
     {
         $response = $this->post("/s/{$link->token}/identify", ['name' => $name]);
 

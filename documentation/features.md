@@ -134,11 +134,6 @@ trip that loses the code.
 from our own stream — nothing leaves the building. PowerPoint and legacy Office
 go through Microsoft's viewer, and a confidential document never does.
 
-**Duplicates.** The same bytes filed twice, found by the checksum every upload
-already carries, ordered by what deleting the extras would recover — and said on
-the upload itself, when somebody can still do something about it.
-*Use case:* the quarterly "why is the disk full".
-
 **Searching contents.** The words inside a file are read when it is uploaded, so
 a phrase finds the document even when nobody remembers its title. Scanned
 documents are read by OCR, and results found that way say so.

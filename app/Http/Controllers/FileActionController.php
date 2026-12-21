@@ -18,7 +18,6 @@ use App\Services\Documents\DocumentRegistrar;
 use App\Services\Documents\DocumentStampService;
 use App\Services\Files\ArchiveService;
 use App\Services\Files\DeletionConfirmation;
-use App\Services\Files\DuplicateFinder;
 use App\Services\Files\FileManager;
 use App\Services\Files\SharingService;
 use App\Services\Files\UploadPolicy;
@@ -53,7 +52,6 @@ class FileActionController extends Controller
         private readonly DeletionConfirmation $confirmation,
         private readonly SharingService $sharing,
         private readonly DocumentRegistrar $registrar,
-        private readonly DuplicateFinder $duplicates,
     ) {}
 
     /**
@@ -289,15 +287,6 @@ class FileActionController extends Controller
             $uploaded[] = $file;
         }
 
-        /*
-         * The same bytes, already filed. A note appended to the success
-         * message rather than a flash key of its own: this application shares
-         * exactly two, and a duplicate is not an error — nothing was stopped,
-         * and nobody has to act on it. See DuplicateFinder for why it is a
-         * warning at all and never a refusal.
-         */
-        $duplicates = $this->duplicateNoticeFor($uploaded, $user);
-
         if ($tracking && $stored !== null) {
             $document = $this->registrar->register(
                 $stored,
@@ -309,50 +298,16 @@ class FileActionController extends Controller
                 $request,
             );
 
-            return back()->with('success', "Uploaded and tracked as {$document->code}.".$duplicates);
+            return back()->with('success', "Uploaded and tracked as {$document->code}.");
         }
 
         if (count($filed) === 1) {
-            return back()->with('success', "File uploaded and filed as {$filed[0]}.".$duplicates);
+            return back()->with('success', "File uploaded and filed as {$filed[0]}.");
         }
 
-        return back()->with('success', ($count === 1
+        return back()->with('success', $count === 1
             ? 'File uploaded.'
-            : "{$count} files uploaded".($filed === [] ? '.' : ', each with its own tracking code.')).$duplicates);
-    }
-
-    /**
-     * What to append to an upload's success message about bytes already here.
-     *
-     * One file is named, because naming it is what makes the note actionable.
-     * A batch is counted instead: five sentences in a toast is not a note, it
-     * is a wall, and the Duplicates report is where a list belongs.
-     *
-     * @param  list<\App\Models\File>  $uploaded
-     */
-    private function duplicateNoticeFor(array $uploaded, User $user): string
-    {
-        if ($uploaded === []) {
-            return '';
-        }
-
-        if (count($uploaded) === 1) {
-            $notice = $this->duplicates->noticeFor($uploaded[0], $user);
-
-            return $notice ? ' '.$notice : '';
-        }
-
-        $repeated = 0;
-
-        foreach ($uploaded as $file) {
-            if ($this->duplicates->matchesFor($file->checksum, $user, $file->id)->isNotEmpty()) {
-                $repeated++;
-            }
-        }
-
-        return $repeated === 0
-            ? ''
-            : ' '.$repeated.' of these '.($repeated === 1 ? 'is' : 'are').' already filed elsewhere — see Duplicates under Files.';
+            : "{$count} files uploaded".($filed === [] ? '.' : ', each with its own tracking code.'));
     }
 
     /**

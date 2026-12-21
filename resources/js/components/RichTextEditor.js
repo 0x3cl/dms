@@ -216,6 +216,9 @@ export default defineComponent({
         });
 
         const MARGIN_PX = 96;
+
+        /** `border-slate-800`, the colour a ruled cell is drawn in. */
+        const RULE_COLOR = '#1e293b';
         const GUTTER_PX = 12;
 
         /*
@@ -251,18 +254,78 @@ export default defineComponent({
                 // measures where it falls.
                 styles.textContent = '';
 
-                let metrics = blocks.map((block) => ({
-                    top: block.offsetTop - el.offsetTop,
-                    height: block.offsetHeight,
-                }));
+                /*
+                 * **The unit is a block, except inside a table, where it is
+                 * a row.** A table is one child of the surface, so a table
+                 * taller than a page could never be moved anywhere that
+                 * would help — it failed the "would it fit?" guard below and
+                 * was left to overrun, which drew the gutter straight
+                 * through the middle of whichever row happened to be there.
+                 * A row cut in half is the one thing a page break must not
+                 * do, and a word processor does not do it.
+                 *
+                 * So a tall table contributes its rows instead of itself.
+                 * The push is written onto the row's cells rather than onto
+                 * the row, because padding on a `tr` does nothing — which
+                 * also means a ruled cell's own lines run down through the
+                 * gutter, and that is the honest cost of keeping the row
+                 * whole.
+                 */
+                const units = [];
+
+                blocks.forEach((block, index) => {
+                    const selector = '.doc-surface > :nth-child(' + (index + 1) + ')';
+                    const rows = block.tagName === 'TABLE'
+                        ? Array.from(block.querySelectorAll(':scope > thead > tr, :scope > tbody > tr, :scope > tr'))
+                        : [];
+
+                    if (rows.length < 2 || block.offsetHeight <= sheet.value.height - (2 * MARGIN_PX)) {
+                        units.push({ el: block, selector, broken: block.tagName === 'HR', cells: false });
+
+                        return;
+                    }
+
+                    rows.forEach((row, rowIndex) => {
+                        units.push({
+                            el: row,
+                            selector: selector + ' tr:nth-child(' + (rowIndex + 1) + ') > *',
+                            broken: false,
+                            cells: true,
+                            ruled: block.hasAttribute('border'),
+                        });
+                    });
+                });
+
+                /*
+                 * Measured with rectangles rather than with `offsetTop`,
+                 * which is not a correction of style but of a wrong answer.
+                 * A `tr`'s `offsetParent` is its **table**, not the nearest
+                 * positioned ancestor, so every row reported its position
+                 * from the top of the table — out by however far down the
+                 * page the table began, which put every push a page-edge or
+                 * two away from where it belonged and left rows cut after
+                 * all. A rectangle against the surface's own is the same
+                 * number for a block and for a row.
+                 */
+                const measure = () => {
+                    const base = el.getBoundingClientRect().top;
+
+                    return units.map((unit) => {
+                        const box = unit.el.getBoundingClientRect();
+
+                        return { top: box.top - base, height: box.height };
+                    });
+                };
+
+                let metrics = measure();
 
                 let pageTop = 0;
 
-                for (let index = 0; index < blocks.length; index++) {
+                for (let index = 0; index < units.length; index++) {
                     const { top, height } = metrics[index];
                     const textBottom = pageTop + sheet.value.height - MARGIN_PX;
                     const nextTextTop = pageTop + sheet.value.height + GUTTER_PX + MARGIN_PX;
-                    const broken = blocks[index].tagName === 'HR';
+                    const broken = units[index].broken;
 
                     /*
                      * A block that would run off the bottom of the page goes
@@ -281,10 +344,65 @@ export default defineComponent({
                         continue;
                     }
 
+                    const gap = nextTextTop - top;
+
+                    /*
+                     * A pushed row keeps the gap inside its own cells —
+                     * padding on a `tr` does nothing — so its box starts
+                     * back on the page above, and the cell's own left and
+                     * right rules were therefore drawn down the whole of
+                     * that blank and across the gutter. The row was whole
+                     * and the table looked torn.
+                     *
+                     * So for a pushed row the real side rules are taken out
+                     * (`hidden`, which in a collapsed table takes the
+                     * neighbour's matching edge with it, which is the same
+                     * line) and the three rules that should be there are
+                     * painted inside the box instead, offset by exactly the
+                     * gap. They sit on the padding box's own edges rather
+                     * than the content box's, because the content box is
+                     * inset by the cell's horizontal padding and a rule
+                     * drawn there would float inside the cell.
+                     *
+                     * The row above keeps its bottom rule, so the table
+                     * closes on the first page and opens again on the
+                     * second, which is what a split table looks like.
+                     * Unruled tables get the hiding and no painting: their
+                     * cell lines are the surface's own guide, and a guide
+                     * missing from one row costs nothing.
+                     */
                     rules.push(
-                        '.doc-surface > :nth-child(' + (index + 1) + ')'
-                        + (broken ? '{height:' : '{padding-top:') + (nextTextTop - top) + 'px}',
+                        units[index].selector
+                        + (broken
+                            ? '{height:' + gap + 'px}'
+                            : '{padding-top:' + gap + 'px'
+                                + (units[index].cells ? ';border-left-style:hidden;border-right-style:hidden' : '')
+                                + '}'),
                     );
+
+                    /*
+                     * **One line per edge, not one per cell.** A collapsed
+                     * table draws a single rule between two cells; painting
+                     * each cell its own left *and* right put two of them
+                     * side by side, so the pushed row came out visibly
+                     * heavier than every row under it. Each cell paints its
+                     * left and its top, and only the last paints a right —
+                     * which is the same count of lines the collapse gives.
+                     */
+                    if (units[index].cells && units[index].ruled) {
+                        const run = 'calc(100% - ' + gap + 'px)';
+                        const rule = 'linear-gradient(' + RULE_COLOR + ',' + RULE_COLOR + ')';
+                        const paint = (sides) => ';background-image:' + sides.map(() => rule).join(',')
+                            + ';background-size:' + sides.map((side) => side === 'top' ? '100% 1px' : '1px ' + run).join(',')
+                            + ';background-position:' + sides.map((side) => (side === 'right' ? 'right ' : 'left ') + gap + 'px').join(',')
+                            + ';background-repeat:no-repeat'
+                            + ';background-origin:padding-box;background-clip:padding-box';
+
+                        rules.push(units[index].selector + '{' + paint(['left', 'top']).slice(1) + '}');
+                        rules.push(
+                            units[index].selector + ':last-child{' + paint(['left', 'top', 'right']).slice(1) + '}',
+                        );
+                    }
 
                     pageTop = pageTop + sheet.value.height + GUTTER_PX;
                     sheets.push(pageTop);
@@ -296,10 +414,7 @@ export default defineComponent({
                      * paragraph instead of one per page.
                      */
                     styles.textContent = rules.join('');
-                    metrics = blocks.map((block) => ({
-                        top: block.offsetTop - el.offsetTop,
-                        height: block.offsetHeight,
-                    }));
+                    metrics = measure();
                 }
 
                 /*
@@ -975,6 +1090,24 @@ export default defineComponent({
                     :key="index"
                     class="doc-sheet pointer-events-none absolute inset-x-0 bg-white"
                     :style="{ top: top + 'px', height: sheet.height + 'px' }"
+                    aria-hidden="true"></div>
+
+                <!--
+                    And one band per gutter, drawn *over* the writing.
+
+                    A page boundary is the one place a box may legitimately
+                    span two sheets: a table row pushed to the next page
+                    keeps the gap inside its own cells, so the table's side
+                    rules run down through the canvas between them. The sheet
+                    beneath cannot hide that, because it is beneath. This is
+                    the canvas's own colour laid on top, so the gap reads as
+                    a gap rather than as a document drawn across one.
+                -->
+                <div
+                    v-for="(top, index) in pages.slice(1)"
+                    :key="'gutter-' + index"
+                    class="pointer-events-none absolute inset-x-0 z-10 bg-slate-200"
+                    :style="{ top: (top - 12) + 'px', height: '12px' }"
                     aria-hidden="true"></div>
 
                 <div

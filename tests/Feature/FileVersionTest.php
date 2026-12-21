@@ -464,12 +464,12 @@ class FileVersionTest extends TestCase
 
         /*
          * The bytes sit behind the same question the landing page asks, so
-         * the visitor answers it first — "stay anonymous" is an answer. The
+         * the visitor answers it first — with a name, which is required. The
          * cookie is taken *decrypted* off the response and handed back
          * through `withCookies()`, because the client encrypts whatever it
          * is given and passing ciphertext back encrypts it twice.
          */
-        $identified = $this->post("/s/{$link->token}/identify", ['name' => null]);
+        $identified = $this->post("/s/{$link->token}/identify", ['name' => 'Link Visitor']);
 
         $this->withCookies([
             GuestIdentity::COOKIE => $identified->getCookie(GuestIdentity::COOKIE)->getValue(),

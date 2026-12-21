@@ -44,17 +44,16 @@ export default defineComponent({
         /*
          * Who opened this.
          *
-         * Asked once per device, and declining is a real answer — "Stay
-         * anonymous" posts no name and the server mints a stable handle, so
-         * the trail can say the same visitor came back twice without ever
-         * learning who they are. Nothing is recorded and no view is spent
-         * until one of the two buttons is pressed; see GuestIdentity.
+         * Asked once per device, and a name is required: there is deliberately
+         * no second button. "Stay anonymous" used to sit beside this field and
+         * mint a generated handle, which cost one click against typing a name
+         * and was therefore what most people pressed — leaving the trail with
+         * rows that name nobody, which is the gap this prompt exists to close.
+         * Nothing is recorded and no view is spent until it is answered; see
+         * GuestIdentity.
          */
         const identity = useForm({ name: '' });
-        const identify = (anonymous) => {
-            if (anonymous) identity.name = '';
-            identity.post(`/s/${props.token}/identify`, { preserveScroll: true });
-        };
+        const identify = () => identity.post(`/s/${props.token}/identify`, { preserveScroll: true });
 
         // `none` is a real answer — an archive or an unknown format — and the
         // card should say so rather than offer a button onto an empty frame.
@@ -97,12 +96,12 @@ export default defineComponent({
                 <h1 class="mt-4 text-xl font-bold uppercase tracking-wide text-slate-900">Before you open this</h1>
                 <p class="mt-2 text-slate-600">
                     <span class="font-semibold text-slate-800">{{ item.shared_by || 'Someone' }}</span> shared
-                    <span class="font-semibold text-slate-800">{{ item.name }}</span> with you. Who should the record say opened it?
+                    <span class="font-semibold text-slate-800">{{ item.name }}</span> with you. Give your name and it opens — the record has to say who read it.
                 </p>
 
-                <form class="mt-6" @submit.prevent="identify(false)">
+                <form class="mt-6" @submit.prevent="identify">
                     <label class="block">
-                        <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Your name</span>
+                        <span class="required-label text-xs font-bold uppercase tracking-wide text-slate-500">Your name</span>
                         <input v-model="identity.name" class="field" placeholder="e.g. Maria Santos" maxlength="60" autocomplete="name" />
                     </label>
                     <p v-if="identity.errors.name" class="error">{{ identity.errors.name }}</p>
@@ -111,12 +110,12 @@ export default defineComponent({
                          box decides nothing here — it labels an audit row. -->
                     <p class="mt-2 text-xs text-slate-500">This is only recorded in the document's history. It is not an account and it is not checked.</p>
 
-                    <div class="mt-6 flex flex-wrap gap-3">
-                        <button type="submit" :disabled="identity.processing || !identity.name.trim()" class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#00aeef] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#009bd8] disabled:opacity-50">
-                            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>Continue
-                        </button>
-                        <button type="button" :disabled="identity.processing" class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50" @click="identify(true)">
-                            <i class="fa-solid fa-user-secret" aria-hidden="true"></i>Stay anonymous
+                    <!-- One button. A second one offering to skip this is
+                         what made the field optional in practice however it
+                         was labelled. -->
+                    <div class="mt-6">
+                        <button type="submit" :disabled="identity.processing || identity.name.trim().length < 2" class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#00aeef] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#009bd8] disabled:opacity-50">
+                            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>{{ identity.processing ? 'Opening…' : 'Continue' }}
                         </button>
                     </div>
                 </form>
@@ -161,11 +160,11 @@ export default defineComponent({
                 </div>
                 <p v-if="canPreview && !can.download" class="mt-3 text-sm text-slate-500">This link is view-only — no copy can be taken.</p>
 
-                <!-- Shown back, so an anonymous handle reads as a handle
-                     rather than as a failure to be recognised. -->
+                <!-- Shown back, so the reader can see which name the trail
+                     will carry before they do anything with the file. -->
                 <p v-if="visitor" class="mt-4 border-t border-slate-200 pt-4 text-xs text-slate-500">
                     <i class="fa-solid fa-user-pen mr-1.5" aria-hidden="true"></i>
-                    Recorded in this document's history as <span class="font-bold text-slate-700">{{ visitor.name }}</span>{{ visitor.anonymous ? ' — a handle generated for this device.' : '.' }}
+                    Recorded in this document's history as <span class="font-bold text-slate-700">{{ visitor.name }}</span>.
                 </p>
             </Card>
         </div>

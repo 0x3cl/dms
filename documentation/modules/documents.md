@@ -299,6 +299,32 @@ Write rows only through `DocumentLog::record()` and `DocumentDownload::register(
 
 > **Trap.** That endpoint used to validate `action` as `string|max:255`, so a client could post any text it liked — including a forged `received` entry it had not earned.
 
+## The document page, from the top
+
+Four things in order, and each is quieter than the one below it so the file is
+the loudest thing on the screen.
+
+- **The heading** — type, title, tracking code, Back, the classification badge
+  and the level's own sentence.
+- **The facts**, as one neutral panel with a hairline between cells: who filed
+  it, when, when it last changed, how many actions are logged, and the file
+  as a single cell naming it with its kind and size (the sniffed MIME type is
+  the cell's `title`, since the case that needs it is the rare one where it
+  disagrees with the extension). They were seven tiles, a hue each, with
+  stretched links over two of them. Seven saturated blocks is the loudest
+  thing on a page whose subject is the document underneath, and the two
+  clickable tiles were second controls for Download and Audit Trail, which
+  the row below already names in words.
+- **The actions**, as a wrapping toolbar of plain text-and-symbol controls
+  with exactly one drawn: **Mark received**, pushed to the end of the row. It
+  is the only fact in this application nobody but the reader can assert, and
+  it is what the person who scanned the folder came to do. They were seven
+  bordered buttons of equal weight in an auto-fit grid — the grid kept the row
+  from going ragged, and made every control shout at the same volume. A
+  wrapped line of *plain* controls reads as a toolbar, which is what this is,
+  so the ragged-edge argument does not survive the chrome coming off.
+- **Related documents**, then the live link's status line, then the file.
+
 ## Viewing a document in place
 
 **The file is rendered in the page**, under the details card, by the same
@@ -474,6 +500,8 @@ Two refusals: `MAX` bounds a sheet, and the codes are filtered to the **viewer's
 
 - **Directed, read from both ends.** One row renders as "Replies to" on the near document and "Replied to by" on the far one. `DocumentRelation::inverseLabel()` is declared, not derived — the inverse of "attaches to" is "has attachment".
 - **Resolved per row.** Every far document goes through `AccessResolver` before it is rendered. A reader who may not open it is told its tracking code and the kind of relation and nothing else: no title, no uploader, no type. The code stays because it is what somebody quotes to ask for access.
+- **Every row is a door, refused rows included.** The whole card navigates to the far document's tracking URL, through a stretched link rather than a click handler, so middle-click, the context menu and the status bar behave the way a link does; the Remove button sits on its own layer above it. A row the reader may *not* open links to the same URL, which answers with the refusal page — the one screen that carries the ask. Being told a code exists with nowhere to take it is the dead end the panel was built to end, and the URL discloses nothing the row does not already print.
+- **The symbol is read off the kind.** `DocumentRelation::icon()`, beside `label()` and `inverseLabel()`, for the reason those are there: the column stores a slug and everything read off it belongs with the case. One symbol per kind and not per direction — a reply and the answer to it are two readings of one relation.
 - **One voice for both refusals.** An unknown tracking code and one belonging to a document this person cannot see answer identically, or the field becomes a way to enumerate live codes.
 - **Idempotent.** Relating an already-related pair the same way returns early and writes no second pair of trail rows.
 - **Both trails.** `DocumentAction::Related` at each end, `Unrelated` when it is removed. A superseded document carries a banner naming what replaced it.

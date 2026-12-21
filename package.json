@@ -3,9 +3,14 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "vite build"
+        "build": "vite build",
+        "demo": "playwright test --project=demo && node documentation/e2e/demo/build-sheet.js",
+        "demo:scene": "playwright test --project=demo --grep",
+        "demo:sheet": "node documentation/e2e/demo/build-sheet.js",
+        "demo:seed": "php artisan create-document --amount=12 --employee=826 --type=random --force"
     },
     "devDependencies": {
+        "@playwright/test": "^1.66.0",
         "@tailwindcss/vite": "^4.3.5",
         "@vitejs/plugin-vue": "^5.2.4",
         "concurrently": "^9.2.5",

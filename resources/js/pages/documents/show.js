@@ -1332,85 +1332,62 @@ export default defineComponent({
                 </div>
 
                 <!--
-                    The document's facts, as tiles.
+                    The document's facts, as one quiet panel.
 
-                    They were seven label-and-value pairs in a bare grid, and
-                    two things followed. Nothing said where one fact ended and
-                    the next began, so the row read as a paragraph of
-                    alternating sizes rather than as a set of answers; and two
-                    of the seven are **doors** — the number of logged actions
-                    is the trail, the filename is the bytes — which a reader
-                    had no way to tell from the five that are only facts. A
-                    tile gives each fact an edge, and the two that lead
-                    somewhere answer the pointer and the keyboard.
+                    They were seven tiles, a hue each, and two of them were
+                    doors with stretched links over them. Every part of that
+                    was defensible on its own and the sum was not: seven
+                    saturated blocks is the loudest thing on a page whose
+                    subject is the document underneath it, and a reader
+                    looking for the filename had to read past six colours to
+                    find it. Colour that marks everything marks nothing —
+                    the same argument the confirmation code makes about
+                    friction — so it is spent here on nothing at all, and the
+                    facts are drawn as facts: one neutral panel, a hairline
+                    between cells, a small grey label over a bold value.
 
-                    A hue per fact, so a reader coming back to the page finds
-                    the one they want by position *and* colour rather than by
-                    reading four labels. They are drawn from the families the
-                    dark theme remaps — a utility keeps its meaning there and
-                    only its value changes, so a family outside that set would
-                    be the one tile still glowing in a dark room. The class
-                    names are written out rather than composed, because the
-                    scanner reads this file as text: a class built as
-                    bg-{hue}-50 is a class that never gets generated.
+                    **The doors went with the colour, and that is a removal
+                    of a duplicate rather than of a capability.** The action
+                    row directly below carries Download and Audit Trail as
+                    named buttons, so the clickable tile was a second control
+                    for each — the thing somebody had to notice was clickable
+                    sitting a centimetre above the thing that says what it
+                    does. One of each, and the one that says what it does
+                    wins.
 
-                    The clickable half is a stretched link rather than a tile
-                    that is itself a button: a <button> between <dl> and <dt>
-                    is not a list any more, and wrapping the value alone would
-                    leave most of the tile dead to the pointer. The overlay
-                    covers the tile and the real control keeps the focus ring.
+                    The file is one cell and not three. A name, a size and a
+                    kind are a single answer to "what is this file", and
+                    splitting them put the longest string on the page — the
+                    full MIME type — on its own two-column tile. The sniffed
+                    type is still exact and still reachable, as the cell's
+                    title, because the case that needs it is the rare one
+                    where it disagrees with the extension.
 
-                    Every cell carries min-w-0. A grid item's default minimum
-                    is its content, so one unbroken string — a MIME type, a
-                    long filename — widens its column past its share and
-                    pushes the rest of the row out of the card. That is the
-                    single reason a responsive grid stops being responsive,
-                    and it cannot be seen until somebody files a file with a
-                    long name.
+                    Every cell keeps min-w-0. A grid item's default minimum
+                    is its content, so one unbroken string widens its column
+                    past its share and pushes the rest of the row out of the
+                    card — the single reason a responsive grid stops being
+                    responsive, and invisible until somebody files a long
+                    filename.
                 -->
-                <dl class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <div class="min-w-0 rounded-xl border border-sky-200 bg-sky-50 p-4">
-                        <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-sky-700">
-                            <i class="fa-solid fa-user text-sky-500" aria-hidden="true"></i>Uploaded by
-                        </dt>
-                        <dd class="mt-2 truncate text-sm font-bold text-slate-800">
+                <dl class="mt-6 grid gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4">
+                    <div class="min-w-0 bg-slate-50 px-4 py-3">
+                        <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Uploaded by</dt>
+                        <dd class="mt-1 truncate text-sm font-bold text-slate-900">
                             <PersonName :id="document.uploader?.id" :name="document.uploader?.name ?? document.uploader_name" :closed="Boolean(document.uploader?.deleted_at)" />
                         </dd>
                     </div>
-                    <div class="min-w-0 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                        <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-emerald-700">
-                            <i class="fa-solid fa-calendar-plus text-emerald-500" aria-hidden="true"></i>Uploaded
-                        </dt>
-                        <dd class="mt-2 text-sm font-bold text-slate-800">{{ formatTimestamp(document.created_at) }}</dd>
+                    <div class="min-w-0 bg-slate-50 px-4 py-3">
+                        <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Uploaded</dt>
+                        <dd class="mt-1 text-sm font-bold text-slate-900">{{ formatTimestamp(document.created_at) }}</dd>
                     </div>
-                    <div class="min-w-0 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                        <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-amber-700">
-                            <i class="fa-solid fa-clock-rotate-left text-amber-500" aria-hidden="true"></i>Last updated
-                        </dt>
-                        <dd class="mt-2 text-sm font-bold text-slate-800">{{ formatTimestamp(document.updated_at) }}</dd>
+                    <div class="min-w-0 bg-slate-50 px-4 py-3">
+                        <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Last updated</dt>
+                        <dd class="mt-1 text-sm font-bold text-slate-900">{{ formatTimestamp(document.updated_at) }}</dd>
                     </div>
-
-                    <!-- A door: the count is the trail, so it opens it. For a
-                         link holder it is not — the trail ships empty, because
-                         a history of who else received a document is a
-                         disclosure a URL does not buy — so there the tile
-                         states the number and stays shut. -->
-                    <div
-                        class="group relative min-w-0 rounded-xl border border-indigo-200 bg-indigo-50 p-4 transition"
-                        :class="viaLink ? '' : 'hover:border-indigo-400 hover:shadow-sm focus-within:border-indigo-400'">
-                        <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-indigo-700">
-                            <i class="fa-solid fa-list-check text-indigo-500" aria-hidden="true"></i>Actions logged
-                        </dt>
-                        <dd class="mt-2 text-sm font-bold text-slate-800">
-                            <button
-                                v-if="!viaLink"
-                                type="button"
-                                class="rounded text-left after:absolute after:inset-0 after:rounded-xl focus:outline-none focus-visible:underline"
-                                :aria-label="'Open the audit trail — ' + logs.total + ' actions logged'"
-                                @click="versionsOpen = false; commentsOpen = false; showingTrail = true">{{ logs.total }}</button>
-                            <span v-else>{{ logs.total }}</span>
-                        </dd>
-                        <i v-if="!viaLink" class="fa-solid fa-arrow-right absolute right-4 top-4 text-xs text-indigo-400 transition group-hover:translate-x-0.5 group-hover:text-indigo-700" aria-hidden="true"></i>
+                    <div class="min-w-0 bg-slate-50 px-4 py-3">
+                        <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Actions logged</dt>
+                        <dd class="mt-1 text-sm font-bold text-slate-900">{{ logs.total }}</dd>
                     </div>
 
                     <!--
@@ -1421,59 +1398,19 @@ export default defineComponent({
                         files.name is the folder's, and both are frozen at the
                         name the file was first filed under — a replacement
                         deliberately does not rewrite either. The descriptor
-                        answers for **the version on screen**, so these three
-                        agree with what Download hands over and with the
-                        version badge above them. It is also why they appear
-                        once it has been fetched rather than being shipped
-                        with the page: the descriptor is a request per file by
-                        design, and these are the same answer it is already
-                        going to give.
+                        answers for **the version on screen**, so this agrees
+                        with what Download hands over and with the version
+                        badge above it. It is also why it appears once the
+                        descriptor has been fetched rather than being shipped
+                        with the page.
                     -->
-                    <template v-if="previewFile && previewFile.size">
-                        <!-- The other door. A plain <a>, because the stream
-                             route returns the file itself and an Inertia visit
-                             cannot follow one. -->
-                        <div
-                            class="group relative min-w-0 rounded-xl border border-violet-200 bg-violet-50 p-4 transition"
-                            :class="can.download ? 'hover:border-violet-400 hover:shadow-sm focus-within:border-violet-400' : ''">
-                            <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-violet-700">
-                                <i class="fa-solid fa-file-lines text-violet-500" aria-hidden="true"></i>File
-                            </dt>
-                            <dd class="mt-2 break-words text-sm font-bold text-slate-800" :title="previewFile.name">
-                                <a
-                                    v-if="can.download"
-                                    :href="downloadUrl"
-                                    class="rounded after:absolute after:inset-0 after:rounded-xl focus:outline-none focus-visible:underline">{{ previewFile.name }}</a>
-                                <span v-else>{{ previewFile.name }}</span>
-                            </dd>
-                            <i v-if="can.download" class="fa-solid fa-download absolute right-4 top-4 text-xs text-violet-400 transition group-hover:text-violet-700" aria-hidden="true"></i>
-                        </div>
-                        <div class="min-w-0 rounded-xl border border-orange-200 bg-orange-50 p-4">
-                            <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-orange-700">
-                                <i class="fa-solid fa-hard-drive text-orange-500" aria-hidden="true"></i>Size
-                            </dt>
-                            <dd class="mt-2 text-sm font-bold text-slate-800">{{ readableSize(previewFile.size) }}</dd>
-                        </div>
-                        <!-- The one left neutral, and on purpose: it is the
-                             widest tile and the only technical one, so a
-                             seventh hue across two columns would be the
-                             loudest thing in the row rather than the quietest. -->
-                        <div class="min-w-0 rounded-xl border border-teal-200 bg-teal-50 p-4 sm:col-span-2">
-                            <dt class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-teal-700">
-                                <i class="fa-solid fa-file-code text-teal-500" aria-hidden="true"></i>Type
-                            </dt>
-                            <!-- The extension and the sniffed type on one
-                                 baseline: the two can disagree, and a reader
-                                 who needs to know that needs to see both at
-                                 once. It wraps rather than truncating, since a
-                                 MIME type cut off at "…officedocument." has
-                                 lost the half that distinguishes it. -->
-                            <dd class="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                                <span class="text-sm font-bold uppercase text-teal-900">{{ previewFile.extension || '—' }}</span>
-                                <span class="min-w-0 break-all text-xs font-semibold text-teal-700">{{ previewFile.mime_type }}</span>
-                            </dd>
-                        </div>
-                    </template>
+                    <div v-if="previewFile && previewFile.size" class="min-w-0 bg-slate-50 px-4 py-3 sm:col-span-2 lg:col-span-4" :title="previewFile.mime_type">
+                        <dt class="text-[11px] font-bold uppercase tracking-wide text-slate-500">File</dt>
+                        <dd class="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm">
+                            <span class="min-w-0 break-words font-bold text-slate-900">{{ previewFile.name }}</span>
+                            <span class="text-xs font-semibold text-slate-500">{{ (previewFile.extension || '').toUpperCase() }}<span v-if="previewFile.extension"> · </span>{{ readableSize(previewFile.size) }}</span>
+                        </dd>
+                    </div>
                 </dl>
 
                 <div v-if="document.visibility !== 'public' && (document.recipients?.length || removedViewers.length)" class="mt-6 border-t border-slate-200 pt-5">
@@ -1520,27 +1457,41 @@ export default defineComponent({
                 </p>
 
                 <!-- File actions are plain links: these routes return the file itself. -->
-                <!-- A grid rather than a wrapping row, and the reason is the
-                     narrow case. Wrapped, these buttons keep their content
-                     widths, so each line breaks wherever the next label
-                     happens not to fit and the column ends up ragged down one
-                     edge with a lone button stranded on the last line — seven
-                     controls of equal standing reading as four unrelated
-                     groups. auto-fit makes every cell the same width and the
-                     row always full, at whatever width the card is, without a
-                     breakpoint guessing how many fit: the count varies by
-                     what this reader may do, so no fixed column count is
-                     right for every viewer. The floor is the widest label
-                     ("Manage link") plus its icon, so nothing is cramped. -->
-                <div data-tour="document-actions" class="mt-7 grid grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))] gap-3 border-t border-slate-200 pt-5">
+                <!--
+                    A toolbar, not a grid of equal boxes.
+
+                    These were seven bordered buttons of identical weight in
+                    an auto-fit grid, which made the row always full and
+                    never ragged — and made every control shout the same
+                    thing at the same volume, directly under seven coloured
+                    tiles. Seven equal emphases is no emphasis, and the one
+                    act in this list that nobody but the reader can assert
+                    was indistinguishable from the one that prints a label.
+
+                    So the chrome comes off: a wrapping row of quiet
+                    text-and-symbol controls, with exactly one bordered. The
+                    ragged-edge argument the grid was built on was an
+                    argument about *boxes* — a wrapped line of bordered
+                    buttons strands a lone box on the last line, where a
+                    wrapped line of plain controls reads as a toolbar, which
+                    is what this is. Which controls appear still varies by
+                    what this reader may do, so no fixed column count was
+                    ever right for every viewer; a flex row needs no count.
+
+                    Mark received is the bordered one, because it is the only
+                    fact in this application that nobody but the reader can
+                    state, and because the person who scanned the folder came
+                    to do precisely this.
+                -->
+                <div data-tour="document-actions" class="mt-7 flex flex-wrap items-center gap-1 border-t border-slate-200 pt-4">
                     <!-- The file is rendered below rather than behind a
                          button; what needs one is the trail, which is long and
                          read far less often. -->
-                    <button v-if="!viaLink" type="button" class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#00aeef] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#009bd8]" data-tour="document-trail" @click="versionsOpen = false; commentsOpen = false; showingTrail = true">
-                        <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>Audit Trail
-                        <span class="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 text-xs font-bold">{{ logs.total }}</span>
+                    <button v-if="!viaLink" type="button" class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100" data-tour="document-trail" @click="versionsOpen = false; commentsOpen = false; showingTrail = true">
+                        <i class="fa-solid fa-clock-rotate-left text-slate-400" aria-hidden="true"></i>Audit trail
+                        <span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-slate-200 px-1.5 text-[11px] font-bold text-slate-700">{{ logs.total }}</span>
                     </button>
-                    <a v-if="can.download" :href="downloadUrl" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-download" aria-hidden="true"></i>Download</a>
+                    <a v-if="can.download" :href="downloadUrl" class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"><i class="fa-solid fa-download text-slate-400" aria-hidden="true"></i>Download</a>
                     <!-- Edit the document's *contents*, where the server says
                          this reader may. The URL comes off the preview
                          descriptor rather than being worked out here: whether
@@ -1550,22 +1501,25 @@ export default defineComponent({
                          same field so neither can offer what the other
                          refuses.
 
-                         Labelled "Edit contents" beside "Edit details" because
-                         the two Edits are different things — one changes the
-                         title, the type and who is tagged, the other changes
-                         the document itself and writes a new version. -->
-                    <a v-if="editorUrl" :href="editorUrl" @click="rememberEditorOrigin(editorUrl)" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-file-pen" aria-hidden="true"></i>Edit contents</a>
-                    <!-- The acknowledgement, in one tap. It is the one entry
-                         in that dialog's list that is almost always what
-                         somebody came to record, and the only fact in this
-                         application that nobody but the reader can assert. -->
-                    <button v-if="isAuthenticated && !viaLink && canAcknowledge" type="button" :disabled="receiveForm.processing" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60" data-tour="document-receive" @click="markReceived"><i class="fa-solid fa-hand-holding-hand" aria-hidden="true"></i>{{ receiveForm.processing ? 'Recording…' : 'Mark received' }}</button>
-                    <button v-if="isAuthenticated && !viaLink" type="button" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-log" @click="logging = true"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>Log action</button>
-                    <button v-if="!viaLink" type="button" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-qr" @click="showingQr = true"><i class="fa-solid fa-qrcode" aria-hidden="true"></i>QR Tracker</button>
-                    <button v-if="can.link" type="button" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50" data-tour="document-share" @click="openSharing"><i class="fa-solid fa-link" aria-hidden="true"></i>{{ link ? 'Manage link' : 'Share by link' }}</button>
-                    <template v-if="can.manage">
-                        <Link :href="'/documents/' + document.id + '/edit'" class="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"><i class="fa-solid fa-pen" aria-hidden="true"></i>Edit details</Link>
-                    </template>
+                         It is the only Edit on this page. "Edit details" —
+                         the title, the type, the classification and who is
+                         tagged — stood beside it and is reached from the
+                         register's own row action instead: two buttons a
+                         word apart, on a page whose reason for being open is
+                         usually the document rather than its record, is a
+                         pair somebody picks wrongly. -->
+                    <a v-if="editorUrl" :href="editorUrl" @click="rememberEditorOrigin(editorUrl)" class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"><i class="fa-solid fa-file-pen text-slate-400" aria-hidden="true"></i>Edit contents</a>
+                    <button v-if="isAuthenticated && !viaLink" type="button" class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100" data-tour="document-log" @click="logging = true"><i class="fa-solid fa-pen-to-square text-slate-400" aria-hidden="true"></i>Log action</button>
+                    <button v-if="!viaLink" type="button" class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100" data-tour="document-qr" @click="showingQr = true"><i class="fa-solid fa-qrcode text-slate-400" aria-hidden="true"></i>QR Tracker</button>
+                    <button v-if="can.link" type="button" class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100" data-tour="document-share" @click="openSharing"><i class="fa-solid fa-link text-slate-400" aria-hidden="true"></i>{{ link ? 'Manage link' : 'Share by link' }}</button>
+
+                    <!-- The acknowledgement, in one tap, and the one control
+                         here that is drawn. It is the entry in the Log action
+                         dialog that is almost always what somebody came to
+                         record. Pushed to the end of the row on a wide card
+                         so it is the control the eye stops on rather than one
+                         of six passed over. -->
+                    <button v-if="isAuthenticated && !viaLink && canAcknowledge" type="button" :disabled="receiveForm.processing" class="ml-auto inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60" data-tour="document-receive" @click="markReceived"><i class="fa-solid fa-hand-holding-hand" aria-hidden="true"></i>{{ receiveForm.processing ? 'Recording…' : 'Mark received' }}</button>
                 </div>
 
                 <!--
@@ -1582,46 +1536,89 @@ export default defineComponent({
                     A row the reader may not open shows its code and no
                     title, because the code is what they quote to ask and the
                     title is the disclosure.
+
+                    **Every row is a door.** It was one before — the title
+                    was an Inertia link — and nothing on screen said so: dark
+                    bold text, no symbol, no affordance, so the one thing a
+                    reader wants from this panel was reachable only by
+                    guessing. The whole card is the target now, through a
+                    stretched link rather than a click handler, so the
+                    middle-click, the context menu and the status bar all
+                    work the way a link does. Remove sits above it on its
+                    own layer, or removing a relation would be a navigation
+                    with a button drawn on it.
+
+                    A row the reader may *not* open is a door too, and that
+                    is the point of making it one: it lands on the refusal
+                    page, which is where the ask lives. Being told a code
+                    exists and having nowhere to take it is the dead end
+                    this whole panel was built to end.
                 -->
                 <div v-if="!viaLink && (relations.length || can.manage)" data-tour="document-relations" class="mt-7 border-t border-slate-200 pt-5">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <h3 class="text-sm font-bold uppercase tracking-wide text-slate-900">Related documents</h3>
-                        <button v-if="can.manage" type="button" class="text-sm font-semibold text-[#07559e] underline-offset-2 hover:underline" @click="relating = !relating">
-                            {{ relating ? 'Cancel' : 'Link another document' }}
+                        <button v-if="can.manage" type="button" class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-[#07559e] transition hover:bg-sky-50" @click="relating = !relating">
+                            <i :class="relating ? 'fa-solid fa-xmark' : 'fa-solid fa-plus'" aria-hidden="true"></i>{{ relating ? 'Cancel' : 'Link a document' }}
                         </button>
                     </div>
 
-                    <form v-if="relating && can.manage" class="mt-4 flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-4" @submit.prevent="submitRelation">
-                        <label class="min-w-[11rem] flex-1">
-                            <span class="text-xs font-semibold text-slate-700">This document…</span>
-                            <select v-model="relateForm.kind" class="field">
-                                <option v-for="kind in relationKinds" :key="kind.value" :value="kind.value">{{ kind.label }}</option>
-                            </select>
-                        </label>
-                        <label class="min-w-[13rem] flex-1">
-                            <span class="text-xs font-semibold text-slate-700">Tracking code</span>
-                            <input v-model="relateForm.code" class="field" :class="{ 'border-rose-500': relateForm.errors.code }" placeholder="ABBR-YYYYMMDD-0001" />
-                            <p v-if="relateForm.errors.code" class="error">{{ relateForm.errors.code }}</p>
-                        </label>
-                        <button type="submit" :disabled="relateForm.processing" class="rounded-lg bg-[#00aeef] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#009bd8] disabled:opacity-60">
-                            {{ relateForm.processing ? 'Linking…' : 'Link' }}
-                        </button>
+                    <!--
+                        The refusal sits under the row, not inside the field.
+
+                        It stays under the field it is about — the row
+                        aligns its three controls on their bottom edges, so
+                        a message in the flow grew that label and slid the
+                        select and the button down past the very box being
+                        complained about. Taken out of the flow it keeps its
+                        place without moving anything, and the form reserves
+                        the line it needs.
+                    -->
+                    <form v-if="relating && can.manage" class="mt-4 rounded-xl border border-sky-200 bg-sky-50/60 p-4" :class="{ 'pb-9': relateForm.errors.code }" @submit.prevent="submitRelation">
+                        <div class="flex flex-wrap items-end gap-3">
+                            <label class="min-w-[11rem] flex-1">
+                                <span class="text-xs font-semibold text-slate-700">This document…</span>
+                                <select v-model="relateForm.kind" class="field">
+                                    <option v-for="kind in relationKinds" :key="kind.value" :value="kind.value">{{ kind.label }}</option>
+                                </select>
+                            </label>
+                            <label class="relative min-w-[13rem] flex-1">
+                                <span class="text-xs font-semibold text-slate-700">Tracking code</span>
+                                <input v-model="relateForm.code" class="field" :class="{ 'border-rose-500': relateForm.errors.code }" placeholder="ABBR-YYYYMMDD-0001" />
+                                <p v-if="relateForm.errors.code" class="error absolute left-0 top-full">{{ relateForm.errors.code }}</p>
+                            </label>
+                            <button type="submit" :disabled="relateForm.processing" class="shrink-0 rounded-lg bg-[#00aeef] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#009bd8] disabled:opacity-60">
+                                {{ relateForm.processing ? 'Linking…' : 'Link' }}
+                            </button>
+                        </div>
                     </form>
 
-                    <ul class="mt-4 divide-y divide-slate-100">
-                        <li v-for="relation in relations" :key="relation.id + '-' + relation.label" class="flex flex-wrap items-center justify-between gap-3 py-3">
-                            <span class="min-w-0">
-                                <span class="block text-xs font-bold uppercase tracking-wide text-slate-400">{{ relation.label }}</span>
-                                <component :is="relation.readable ? 'Link' : 'span'" :href="relation.readable ? '/documents/view/' + relation.code : null" class="block truncate font-semibold" :class="relation.readable ? 'text-slate-800 hover:text-[#07559e]' : 'text-slate-500'">
-                                    {{ relation.title || relation.code }}
-                                </component>
-                                <span v-if="relation.title" class="block text-xs text-slate-500">{{ relation.code }}</span>
-                                <span v-else class="block text-xs text-slate-400">Not open to you</span>
+                    <ul v-if="relations.length" class="mt-4 grid gap-2 sm:grid-cols-2">
+                        <li v-for="relation in relations" :key="relation.id + '-' + relation.label" class="group relative flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-3 transition hover:border-[#00aeef] hover:bg-sky-50/50">
+                            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-sm" :class="relation.readable ? 'bg-sky-100 text-[#07559e]' : 'bg-slate-100 text-slate-400'">
+                                <i :class="relation.readable ? relation.icon : 'fa-solid fa-lock'" aria-hidden="true"></i>
                             </span>
-                            <button v-if="can.manage" type="button" class="shrink-0 text-sm font-semibold text-rose-600 underline-offset-2 hover:underline" @click="unrelate(relation)">Remove</button>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-[11px] font-bold uppercase tracking-wide text-slate-400">{{ relation.label }}</span>
+                                <Link :href="relation.url" class="block truncate text-sm font-bold after:absolute after:inset-0 after:content-['']" :class="relation.readable ? 'text-slate-900' : 'text-slate-500 italic'">
+                                    {{ relation.title || 'Not open to you' }}
+                                </Link>
+                                <span class="mt-0.5 block truncate font-mono text-[11px] text-slate-500">{{ relation.code }}</span>
+                            </span>
+                            <i class="fa-solid fa-arrow-right shrink-0 text-xs text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-[#07559e]" aria-hidden="true"></i>
+                            <button v-if="can.manage" type="button" class="relative z-10 shrink-0 rounded-lg px-2 py-1.5 text-xs font-bold text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" title="Remove this link" @click="unrelate(relation)">
+                                <i class="fa-solid fa-xmark" aria-hidden="true"></i><span class="sr-only">Remove</span>
+                            </button>
                         </li>
-                        <li v-if="!relations.length" class="py-6 text-center text-sm text-slate-500">Nothing linked yet.</li>
                     </ul>
+
+                    <!-- The empty state says what the panel is for. "Nothing
+                         linked yet." is true and teaches nobody what they
+                         would be linking or why. -->
+                    <div v-else class="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center">
+                        <i class="fa-solid fa-diagram-project text-lg text-slate-300" aria-hidden="true"></i>
+                        <p class="mt-2 text-sm font-semibold text-slate-600">Nothing linked yet</p>
+                        <p class="mx-auto mt-1 max-w-sm text-xs text-slate-500">Tie this to the memo it answers, the policy it replaces or the annexes filed with it, and each one will point back here.</p>
+                    </div>
                 </div>
 
                 <!-- ------------------------------------------------- share links -->

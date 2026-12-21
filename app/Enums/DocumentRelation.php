@@ -52,6 +52,26 @@ enum DocumentRelation: string
     }
 
     /**
+     * The symbol the row is drawn with.
+     *
+     * Here rather than in the page, for the reason the wording is here: the
+     * column stores a slug and everything read off it — both sentences and
+     * the symbol — belongs beside the case, so a page cannot quietly draw a
+     * kind the enum does not know about. One symbol per *kind* and not per
+     * direction, because a reply and the answer to it are two readings of
+     * one relation and drawing them differently would say they are two.
+     */
+    public function icon(): string
+    {
+        return match ($this) {
+            self::Replies => 'fa-solid fa-reply',
+            self::Supersedes => 'fa-solid fa-layer-group',
+            self::Attaches => 'fa-solid fa-paperclip',
+            self::Relates => 'fa-solid fa-diagram-project',
+        };
+    }
+
+    /**
      * The one kind that says something about whether a document is still
      * current. Read by the document page, which marks a superseded document
      * rather than leaving a reader to work it out from a list of links.

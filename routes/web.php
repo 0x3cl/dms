@@ -15,7 +15,6 @@ use App\Http\Controllers\DocumentLogController;
 use App\Http\Controllers\DocumentRelationController;
 use App\Http\Controllers\DocumentTypeController;
 use App\Http\Controllers\DocumentTypeGroupController;
-use App\Http\Controllers\DuplicateController;
 use App\Http\Controllers\FileActionController;
 use App\Http\Controllers\FileManagerController;
 use App\Http\Controllers\FileStreamController;
@@ -513,16 +512,6 @@ Route::middleware(['auth'])->group(function () {
     Route::middleware('permission:files.read')->group(function () {
         Route::get('/files', [FileManagerController::class, 'index'])->name('files.index');
         Route::get('/files/trash', [FileManagerController::class, 'trash'])->name('files.trash');
-        /*
-         * Duplicates. A literal segment under `/files`, so it must precede
-         * nothing here — `/files/{owner}/{file}` is two segments and lives
-         * outside this group — but it is named for the same reason the rest
-         * are: `files.read` is "may look at storage", and this is a reading
-         * of storage. The `scope=everyone` widening is checked in the
-         * controller against `files.manage`, because a query parameter
-         * cannot be route middleware.
-         */
-        Route::get('/files/duplicates', [DuplicateController::class, 'index'])->name('files.duplicates');
     });
     /*
      * Browse Storage: every account's, the viewer's own included. Gated on
