@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Files\FolderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 use Zxing\QrReader;
 
@@ -28,6 +29,15 @@ use Zxing\QrReader;
 class StampLabelTest extends TestCase
 {
     use RefreshDatabase;
+
+    /** The root URL is pinned for the reason the code is — see `QrLabelTest`. */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['app.url' => 'http://localhost']);
+        URL::forceRootUrl('http://localhost');
+    }
 
     private function pdfDocument(User $user): Document
     {
@@ -67,13 +77,16 @@ class StampLabelTest extends TestCase
      * Pinning the code fixes the content to the one `QrLabelTest` proves
      * readable at 128px and binarised, which leaves this file asserting what
      * it is for — *which target* a stamp carries — rather than re-testing a
-     * dev-only dependency with a new string every run.
+     * dev-only dependency with a new string every run. The root URL is
+     * pinned in `setUp()` for the same reason: the code is only half the
+     * encoded string, and leaving the other half to `APP_URL` made this pass
+     * on a developer's machine and fail in CI.
      */
     public function test_the_stamp_label_encodes_the_tracking_url(): void
     {
         $user = User::factory()->create();
         $document = $this->pdfDocument($user);
-        $document->update(['code' => 'MEMO-20261111-0042']);
+        $document->update(['code' => 'MEMO-20261111-0043']);
 
         $payload = $this->actingAs($user)
             ->getJson("/documents/{$document->id}/qr-label")

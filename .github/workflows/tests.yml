@@ -61,6 +61,15 @@ jobs:
       - name: Generate app key
         run: php artisan key:generate
 
+      # `SetupTest` asserts that a correctly set-up install reports healthy,
+      # and the storage symlink is one of the checks it calls required —
+      # without it every uploaded file and QR label 404s while each page that
+      # lists them looks perfectly fine. CI is an install like any other, so
+      # it runs the step the README calls REQUIRED rather than the test being
+      # narrowed to excuse a runner that skipped it.
+      - name: Link public storage
+        run: php artisan storage:link
+
       - name: Check formatting
         run: vendor/bin/pint --test
 
