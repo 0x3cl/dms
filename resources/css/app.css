@@ -363,7 +363,32 @@
 
     .doc-surface td,
     .doc-surface th {
-        @apply border border-slate-300 px-3 py-2 align-top;
+        @apply px-3 py-2 align-top;
+    }
+
+    /*
+     * **A rule is drawn only where the document has one.** Every table used
+     * to be given solid borders here, and the saved `.docx` had none —
+     * PHPWord writes `w:tblBorders` from `border="1"` and from nothing else
+     * — so the surface showed a ruled table, the file held a plain one, and
+     * the preview beside it was the honest screen. `border` is in the
+     * subset now, both ways, and this follows it.
+     */
+    .doc-surface table[border] td,
+    .doc-surface table[border] th {
+        @apply border border-slate-800;
+    }
+
+    /*
+     * A table with no rules still needs its cells to be findable, so they
+     * get a guide: dotted, faint, and deliberately unlike any border this
+     * can save, because a guide somebody mistakes for formatting is the
+     * same lie in a quieter voice. It is the surface's own chrome, like the
+     * page edge and the shadow, and it is not in the document.
+     */
+    .doc-surface table:not([border]) td,
+    .doc-surface table:not([border]) th {
+        @apply border border-dotted border-slate-300;
     }
 }
 

@@ -113,6 +113,19 @@ class SetupTest extends TestCase
 
         $this->assertNotNull($realtime);
         $this->assertFalse($realtime['required']);
+
+        // Named, not counted. `healthy()` is a boolean over the whole list,
+        // so a required check this machine cannot satisfy — CI without
+        // `storage:link`, say — reported only "failed asserting that false is
+        // true", and finding out which of thirty checks it was meant running
+        // the suite locally where it passes. The failing keys are what the
+        // reader needs, and `setup:doctor` is the remedy they then run.
+        $broken = collect($inspector->flat())
+            ->filter(fn (array $check): bool => $check['required'] && $check['ok'] === false)
+            ->map(fn (array $check): string => $check['key'].' — '.$check['detail'])
+            ->all();
+
+        $this->assertSame([], $broken, 'A required setup check is failing on this machine.');
         $this->assertTrue($inspector->healthy());
         $this->assertSame(0, $inspector->summary()['failed']);
     }

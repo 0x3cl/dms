@@ -83,7 +83,7 @@ export default {
                 {
                     popover: {
                         title: 'Who opened it is recorded',
-                        description: 'Somebody with no account is asked for a name on the landing page, and may decline — declining gives them a generated handle instead, so the trail can say the same person came back twice without ever learning who they are. The name is labelled as unverified wherever it appears, and nothing is recorded, and no view spent, until they answer.',
+                        description: 'Somebody with no account gives their name on the landing page before anything opens — there is no way past it, and the bytes are behind the same question the page is. Nothing is recorded and no view is spent until they answer. The name is not checked and is labelled as unverified wherever it appears, so it decides nothing; it is there so the trail can say who read the document rather than "Unknown".',
                     },
                 },
             ],

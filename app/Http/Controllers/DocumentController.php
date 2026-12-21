@@ -27,7 +27,6 @@ use App\Services\Documents\DocumentRelations;
 use App\Services\Documents\DocumentStampService;
 use App\Services\Documents\QrLabelService;
 use App\Services\Files\DeletionConfirmation;
-use App\Services\Files\DuplicateFinder;
 use App\Services\Files\FileEventRecorder;
 use App\Services\Files\FileManager;
 use App\Services\Files\FilePreview;
@@ -71,7 +70,6 @@ class DocumentController extends Controller
         private readonly FileManager $fileManager,
         private readonly FileVersionService $versions,
         private readonly DeletionConfirmation $confirmation,
-        private readonly DuplicateFinder $duplicates,
         private readonly DocumentRelations $relations,
     ) {}
 
@@ -633,17 +631,6 @@ class DocumentController extends Controller
                 && $target !== $trackingUrl,
             'visibility' => $document->visibility->value,
             'visibilityLabel' => $document->visibility->label(),
-            /*
-             * The same bytes, already on record. This screen is where it
-             * belongs rather than in the flash the upload redirects through:
-             * the uploader is looking at what they just filed, with room for
-             * a sentence, and a duplicate is something to know rather than
-             * something to act on. It is resolved for *this* reader, so a
-             * match they may not see is not reported at all.
-             */
-            'duplicateNotice' => $document->file
-                ? $this->duplicates->noticeFor($document->file, $request->user())
-                : null,
         ]);
     }
 

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Services\Documents\QrLabelService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 use Zxing\QrReader;
 
@@ -28,6 +29,34 @@ use Zxing\QrReader;
 class QrLabelTest extends TestCase
 {
     use RefreshDatabase;
+
+    /**
+     * The encoded string is pinned **whole**, root URL included.
+     *
+     * The tracking codes below were already fixed, for the reason
+     * `StampLabelTest` records: `khanamiryan/qrcode-detector-decoder` returns
+     * false for *some* High error-correction symbols whatever drew them, so a
+     * subject that changes between runs wires a dev-only dependency's
+     * flakiness into the suite. Half of that string is the application's root
+     * URL, and pinning the code alone left the other half to `APP_URL` — which
+     * is `http://localhost:8000` in a developer's `.env` and `http://localhost`
+     * in `.env.example`, the one CI copies. Five characters shorter is a
+     * different symbol, and three of these tests decoded on one machine and
+     * returned null on the other, reported as a label that had stopped
+     * scanning.
+     *
+     * The label is unaffected: `MEMO-20261111-0043` and `MEMO-20261111-0042`
+     * are the same length and the same density, and the first decodes at every
+     * size under this root while the second decodes at none. That is the
+     * decoder, as this file already records for the unbranded symbol.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['app.url' => 'http://localhost']);
+        URL::forceRootUrl('http://localhost');
+    }
 
     private function decode(string $png): ?string
     {
@@ -61,7 +90,7 @@ class QrLabelTest extends TestCase
     public function test_the_styled_label_survives_being_printed_small(): void
     {
         $service = app(QrLabelService::class);
-        $target = $service->trackingUrl('MEMO-20261111-0042');
+        $target = $service->trackingUrl('MEMO-20261111-0043');
         $png = $service->png($target);
 
         foreach ([256, 160, 128] as $width) {
@@ -90,7 +119,7 @@ class QrLabelTest extends TestCase
     public function test_the_styled_label_survives_being_binarised(): void
     {
         $service = app(QrLabelService::class);
-        $target = $service->trackingUrl('MEMO-20261111-0042');
+        $target = $service->trackingUrl('MEMO-20261111-0043');
 
         $image = imagecreatefromstring($service->png($target));
         imagefilter($image, IMG_FILTER_GRAYSCALE);
@@ -131,7 +160,7 @@ class QrLabelTest extends TestCase
     public function test_a_png_label_decodes_to_the_url_it_was_given(): void
     {
         $service = app(QrLabelService::class);
-        $target = $service->trackingUrl('MEMO-20261111-0042');
+        $target = $service->trackingUrl('MEMO-20261111-0043');
 
         $this->assertSame($target, $this->decode($service->png($target)));
     }

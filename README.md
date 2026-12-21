@@ -2,7 +2,7 @@
 
 A document management system for **DOST-PTRI**. Staff upload an office document; DocTrack stamps it with a tracking code and a printable QR label, and every view, download, acknowledgement and hand-off from then on is written to an audit trail anyone holding the document can follow.
 
-Beside the register sits a file manager — each account's own storage, what has been shared with it, a navigable trash and an administrator's read across all of it — with versioning, an in-place document and spreadsheet editor, share links, duplicate detection, per-account storage allowances, and a search that reads what a document *says* as well as what it is called.
+Beside the register sits a file manager — each account's own storage, what has been shared with it, a navigable trash and an administrator's read across all of it — with versioning, an in-place document and spreadsheet editor, share links, per-account storage allowances, and a search that reads what a document *says* as well as what it is called.
 
 A document carries one of three levels. **Public** is readable by anyone holding its tracking code, with no account. **Private** and **confidential** are readable by the uploader and the people tagged on the document, identically — what separates them is the link: a private document can be given a URL that opens without an account, and a confidential one never can. Tagged recipients are notified in the app.
 

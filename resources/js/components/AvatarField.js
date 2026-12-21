@@ -203,20 +203,33 @@ export default defineComponent({
             :open="choosing"
             :processing="busy"
             title="Choose your avatar"
-            message="Pick one of these, or type anything you like to generate a different face. The same text always makes the same avatar."
+            message="Pick one, or type anything to generate a different face — the same text always makes the same one."
             confirm-label="Use this avatar"
             icon="fa-solid fa-wand-magic-sparkles"
             wide
             @close="choosing = false"
             @confirm="chooseAvatar">
             <div class="text-left">
-                <div class="grid grid-cols-4 gap-3 sm:grid-cols-6">
+                <!--
+                    Small tiles, many columns, and the preview beside the field
+                    rather than under it.
+
+                    This was six columns of ~100px tiles with the seed field and
+                    a preview row stacked below them, which made the dialog
+                    688px tall: on a 720px laptop it filled the screen, scrolled
+                    its own body, and cut the preview in half — so the one thing
+                    the field is for, seeing the face before choosing it, was
+                    the part off the bottom. A picker is a page of small things
+                    to compare at a glance, and a tile large enough to study is a
+                    tile you have to scroll past.
+                -->
+                <div class="grid grid-cols-6 gap-2 sm:grid-cols-8">
                     <button
                         v-for="choice in choices"
                         :key="choice"
                         type="button"
-                        class="overflow-hidden rounded-xl border-2 bg-sky-50 p-1 transition"
-                        :class="draftSeed === choice ? 'border-[#00aeef] ring-4 ring-sky-100' : 'border-slate-200 hover:border-sky-300'"
+                        class="aspect-square overflow-hidden rounded-lg border-2 bg-sky-50 p-0.5 transition"
+                        :class="draftSeed === choice ? 'border-[#00aeef] ring-2 ring-sky-100' : 'border-slate-200 hover:border-sky-300'"
                         :aria-pressed="draftSeed === choice"
                         @click="draftSeed = choice">
                         <span class="sr-only">Avatar {{ choice }}</span>
@@ -224,14 +237,12 @@ export default defineComponent({
                     </button>
                 </div>
 
-                <label class="mt-4 block">
-                    <span class="text-sm font-semibold text-slate-700">Or make your own</span>
-                    <input v-model="draftSeed" maxlength="64" class="field" placeholder="Anything — a nickname, a word, a number" />
-                </label>
-
-                <div class="mt-3 flex items-center gap-3 rounded-xl bg-slate-50 px-4 py-3">
-                    <img :src="generatedAvatarUrl(draftSeed || name)" alt="" class="h-14 w-14 rounded-full bg-sky-100" />
-                    <p class="text-sm text-slate-600">This is what will appear beside your name.</p>
+                <div class="mt-4 flex items-end gap-3">
+                    <label class="min-w-0 flex-1">
+                        <span class="text-sm font-semibold text-slate-700">Or make your own</span>
+                        <input v-model="draftSeed" maxlength="64" class="field" placeholder="Anything — a nickname, a word, a number" />
+                    </label>
+                    <img :src="generatedAvatarUrl(draftSeed || name)" alt="This is what will appear beside your name" class="h-[46px] w-[46px] shrink-0 rounded-full bg-sky-100" />
                 </div>
             </div>
         </ConfirmActionModal>

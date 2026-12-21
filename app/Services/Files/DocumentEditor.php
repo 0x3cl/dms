@@ -13,6 +13,7 @@ use App\Services\Documents\ExcelCoverSheet;
 use App\Services\Documents\SpreadsheetConverter;
 use App\Services\Documents\WordCoverPage;
 use App\Services\Documents\WordDocumentConverter;
+use App\Services\TrackingCodeService;
 use App\Support\EditorGrid;
 use App\Support\EditorHtml;
 use App\Support\FileTypes;
@@ -303,7 +304,7 @@ class DocumentEditor
 
             $grid = $this->sheets->toGrid($scratch);
 
-            return (string) json_encode($this->withoutCoverSheet($file, $grid), JSON_UNESCAPED_UNICODE);
+            return (string) json_encode($this->withoutCoverSheet($grid), JSON_UNESCAPED_UNICODE);
         } finally {
             @unlink($scratch);
         }
@@ -315,23 +316,47 @@ class DocumentEditor
      * @param  array{sheets: list<array<string, mixed>>, active: int}  $grid
      * @return array{sheets: list<array<string, mixed>>, active: int}
      */
-    private function withoutCoverSheet(File $file, array $grid): array
+    private function withoutCoverSheet(array $grid): array
     {
-        $code = $file->governingDocument()?->code;
-
-        if ($file->stamp !== DocumentStamp::Xlsx || $code === null || $grid['sheets'] === []) {
+        if ($grid['sheets'] === []) {
             return $grid;
         }
 
         $first = $grid['sheets'][0];
 
-        $carriesTheCode = in_array(
-            $code,
-            array_map(fn (array $cell): string => (string) ($cell['v'] ?? ''), $first['cells']),
-            true,
-        );
+        if ($first['name'] !== ExcelCoverSheet::SHEET_NAME) {
+            return $grid;
+        }
 
-        if ($first['name'] !== ExcelCoverSheet::SHEET_NAME || ! $carriesTheCode) {
+        /*
+         * **A tracking code, not this document's** — and that is the same
+         * correction the Word strip just made, for the same case.
+         *
+         * A workbook can carry a cover sheet naming a *different* document:
+         * replacing a tracked file with a copy of another tracked one brings
+         * the sheet in with the bytes, and this row honestly says the
+         * workbook was never stamped. Asked for this document's own code,
+         * the test failed and the foreign cover was shown in the grid as an
+         * ordinary sheet, to be edited and saved back.
+         *
+         * The guard that mattered is still here. `ExcelCoverSheet` names its
+         * sheet `Tracking`, which somebody's own sheet may well be called
+         * too — so what makes this exact rather than a guess is the second
+         * condition, that a cell holds a string shaped like a code this
+         * application issues. A sheet called Tracking with no such cell is
+         * left where it is, in front of the person.
+         */
+        $carriesACode = false;
+
+        foreach ($first['cells'] as $cell) {
+            if (TrackingCodeService::looksLikeCode((string) ($cell['v'] ?? ''))) {
+                $carriesACode = true;
+
+                break;
+            }
+        }
+
+        if (! $carriesACode) {
             return $grid;
         }
 
@@ -818,12 +843,32 @@ class DocumentEditor
      * These bytes with our cover page removed, or null if there is none to
      * remove — or none this recognises.
      *
-     * Asked only of a document the row says carries one, so the common case
-     * costs nothing: an unstamped file never opens the zip.
+     * **Asked of the bytes and not of the row**, which is a correction. It
+     * used to be asked only of a file whose `stamp` column said `docx`, on
+     * the reasoning that an unstamped file should never pay for a zip open.
+     * That reasoning holds for `stampIsInTheWay()`, which runs on every file
+     * row of every listing; it does not hold here, where this one file's zip
+     * is about to be opened anyway — and the saving was bought at the cost
+     * of the one case that matters.
+     *
+     * A cover page can be in a document whose row says `none`: replacing a
+     * tracked file with a copy of another tracked document, or filing such a
+     * copy, brings one in with the bytes, and the row is right to say this
+     * document was never stamped. Keyed on the row, the editor showed that
+     * cover as ordinary text — another document's tracking code, retypable,
+     * and flattened into prose by the first save, after which nothing can
+     * tell it from something the author wrote. `DocumentRegistrar` now lifts
+     * such a cover out when the bytes are filed, which is where the defect
+     * starts; this is the same answer one step later, for everything already
+     * in storage.
+     *
+     * `remove()` is exact — it refuses anything it cannot prove this
+     * application wrote — so asking it of an ordinary document is one zip
+     * open and no change.
      */
     private function withoutStamp(File $file, string $bytes): ?string
     {
-        return $file->stamp === DocumentStamp::Docx
+        return strtolower($file->extensionName()) === 'docx'
             ? $this->cover->remove($bytes)
             : null;
     }

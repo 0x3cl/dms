@@ -15,11 +15,26 @@ use Symfony\Component\HttpFoundation\Cookie;
  * somebody can follow where a document went, and "Unknown opened this four
  * times" is indistinguishable from four different people.
  *
- * So a visitor with no account is asked once, on the landing page, and may
- * decline. Declining is a real answer rather than a dead end: they are given a
- * generated handle — "Anonymous Nightwatch" — which is stable for that device, so
- * the trail can still say *the same person* came back twice without ever
- * learning who they are.
+ * So a visitor with no account is asked once, on the landing page, and **a
+ * name is required**: nothing opens and no byte is served until one is given.
+ *
+ * Declining used to be an answer — "Stay anonymous" minted a generated handle,
+ * "Anonymous Nightwatch", stable for that device, on the reasoning that a
+ * reader who does not want to give their name should not be stopped at the
+ * door of a document deliberately sent to them. That reasoning was about the
+ * reader and the trail is not for the reader. A hand-off history exists so the
+ * office can say where a document went, and "Anonymous Nightwatch opened this
+ * four times" answers that question no better than "Unknown" did — it is the
+ * same gap with a friendlier name on it, and a friendlier name is worse,
+ * because it reads like an answer. The button was also the path of least
+ * resistance: it sat beside the field, cost one click against typing a name,
+ * and was therefore the one most people took.
+ *
+ * What is given up is real and is the honest price: somebody who will not type
+ * a name does not open the document, and asks the person who sent it instead.
+ * That is the correct place for that conversation — the uploader can tag them,
+ * or decide they should not have it. What is *not* given up is anything about
+ * verification: see below.
  *
  * Three things about this are load-bearing.
  *
@@ -45,24 +60,14 @@ class GuestIdentity
     public const TTL_MINUTES = 525600;
 
     /**
-     * The second half of a generated handle: "Anonymous {hero}".
+     * The shortest thing accepted as a name.
      *
-     * Hero *archetypes* rather than any publisher's characters — the office
-     * prints and forwards these rows, and a trail that reads "Anonymous
-     * Batman" borrows somebody's trademark to say something a made-up name
-     * says just as well.
-     *
-     * The handle has to be sayable out loud by somebody asking a colleague
-     * "was that you who opened it?", which is what rules out a hex string.
-     *
-     * @var list<string>
+     * A single character is not one, and the field is the only thing standing
+     * between the trail and a row that says nothing. It is deliberately not
+     * higher: this is a label, not an identity document, and an office that
+     * uses initials is not wrong.
      */
-    private const HEROES = [
-        'Nightwatch', 'Ironclad', 'Starlance', 'Quickstep', 'Stormcaller',
-        'Lightbringer', 'Shieldbearer', 'Skyward', 'Tideturner', 'Emberguard',
-        'Sentinel', 'Pathfinder', 'Dawnbreaker', 'Stonewarden', 'Windrunner',
-        'Thunderstride', 'Glasshawk', 'Silversmith', 'Longshadow', 'Trailblazer',
-    ];
+    public const MIN_LENGTH = 2;
 
     /**
      * The visitor this request carries, or null when they have not answered yet.
@@ -71,7 +76,7 @@ class GuestIdentity
      * by definition — it is on their own machine. A malformed or oversized one
      * is treated as absent rather than trusted into an audit row.
      *
-     * @return array{handle: string, name: string, anonymous: bool}|null
+     * @return array{handle: string, name: string}|null
      */
     public function current(Request $request): ?array
     {
@@ -94,32 +99,49 @@ class GuestIdentity
             return null;
         }
 
+        /*
+         * A cookie minted while "Stay anonymous" existed reads as *not yet
+         * answered*, so that device is asked again.
+         *
+         * Honouring it would be the rule surviving its own removal: those are
+         * exactly the rows the trail cannot use, and they would go on being
+         * written for a year — the cookie's lifetime — after the button went.
+         * Nothing is lost by asking again, because nothing about that cookie
+         * was ever verified.
+         */
+        if (($decoded['anonymous'] ?? false) === true) {
+            return null;
+        }
+
         return [
             'handle' => $handle,
             'name' => $name,
-            'anonymous' => (bool) ($decoded['anonymous'] ?? false),
         ];
     }
 
     /**
      * Mint an identity for this device.
      *
-     * A null or blank name is the "stay anonymous" answer, and produces a
-     * generated handle instead of a refusal — somebody who does not want to
-     * give their name should not be stopped at the door of a document that was
-     * deliberately sent to them.
+     * The name is required and is cleaned here as well as validated at the
+     * request, because this is the one place it becomes the thing an audit row
+     * carries — a caller that forgets the rule must not be able to write a
+     * blank into the trail.
      *
-     * @return array{handle: string, name: string, anonymous: bool}
+     * @return array{handle: string, name: string}
+     *
+     * @throws \InvalidArgumentException when the name is not one
      */
-    public function issue(?string $name): array
+    public function issue(string $name): array
     {
-        $clean = $this->clean((string) $name);
-        $handle = (string) Str::random(16);
+        $clean = $this->clean($name);
+
+        if (mb_strlen($clean) < self::MIN_LENGTH) {
+            throw new \InvalidArgumentException('A link visitor must give a name.');
+        }
 
         return [
-            'handle' => $handle,
-            'name' => $clean !== '' ? $clean : $this->generatedName(),
-            'anonymous' => $clean === '',
+            'handle' => (string) Str::random(16),
+            'name' => $clean,
         ];
     }
 
@@ -162,10 +184,5 @@ class GuestIdentity
         $value = preg_replace('/[\x00-\x1F\x7F]+/u', ' ', $value) ?? '';
 
         return Str::limit(trim(preg_replace('/\s+/u', ' ', $value) ?? ''), 60, '');
-    }
-
-    private function generatedName(): string
-    {
-        return 'Anonymous '.self::HEROES[array_rand(self::HEROES)];
     }
 }

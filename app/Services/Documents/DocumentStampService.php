@@ -193,6 +193,20 @@ class DocumentStampService
     }
 
     /**
+     * Take our own cover page back out of a Word document, or null.
+     *
+     * The mirror of `stampWord()`, and exact in the same way: `remove()`
+     * answers null for anything it cannot prove is a block this wrote, so
+     * asking it of a document that carries none costs one zip open and
+     * changes nothing. There is no Excel or PowerPoint counterpart yet,
+     * because neither cover has a removal primitive at the bytes.
+     */
+    public function unstampWord(string $bytes): ?string
+    {
+        return $this->word->remove($bytes);
+    }
+
+    /**
      * Put a cover sheet at the front of a workbook.
      *
      * Null means the bytes are unchanged, for every reason: not a workbook

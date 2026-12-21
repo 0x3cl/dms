@@ -157,6 +157,15 @@ final class DocumentRelations
             'id' => $relation->id,
             'kind' => $relation->kind->value,
             'label' => $label,
+            'icon' => $relation->kind->icon(),
+            // Every row is a door, readable or not. A reader who may open
+            // the far document lands on it; one who may not lands on the
+            // refusal, which is the page that carries the ask — so the row
+            // that tells somebody a document exists is the same row that
+            // lets them do something about it. It discloses nothing the row
+            // does not already show: the URL is the tracking code, which is
+            // printed beside it precisely so it can be quoted.
+            'url' => route('documents.view', ['code' => $other->code]),
             'incoming' => $relation->to_document_id === $other->id ? false : true,
             'code' => $other->code,
             // Withheld from somebody who may not open the far document. The

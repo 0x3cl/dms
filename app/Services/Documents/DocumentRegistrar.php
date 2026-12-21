@@ -306,11 +306,31 @@ class DocumentRegistrar
          * this column is "does printing this carry the code", and there is
          * one answer to that for both.
          */
+        $plan = $this->stamps->plan((string) $file->extension, (string) $file->mime_type);
+
+        /*
+         * A mark that arrived **with** the bytes comes out first, whether or
+         * not this document is getting one of its own.
+         *
+         * Nothing stopped somebody replacing a tracked Word document with a
+         * copy of another tracked one, or filing such a copy as a new
+         * document. The incoming bytes then carried a cover page naming a
+         * *different* tracking code while this row honestly said `none` —
+         * and because the editor asked the row rather than the bytes, it
+         * showed that cover as ordinary editable text, flattened it into
+         * prose on the first save, and left a document permanently claiming
+         * somebody else's code in print. With `$wanted` true it was worse
+         * still: a second cover drawn on top of the first.
+         *
+         * Before the `$wanted` check, deliberately. Declining a stamp means
+         * "these bytes carry no code", and leaving another document's code
+         * in them would make that statement false.
+         */
+        $this->liftIncomingCover($file, $plan);
+
         if (! $wanted) {
             return;
         }
-
-        $plan = $this->stamps->plan((string) $file->extension, (string) $file->mime_type);
 
         /*
          * A PDF is the browser's to draw, so the server's part is to open
@@ -431,6 +451,38 @@ class DocumentRegistrar
         // Images are drawn here; a PDF is the browser's, and it re-stamps
         // through `files.stamp` exactly as it does after an upload.
         $this->stampFile($document, $file->refresh(), $wanted);
+    }
+
+    /**
+     * Take any cover page of ours out of a file's stored bytes.
+     *
+     * Word only, because `WordCoverPage::remove()` is the one removal
+     * primitive that exists at the bytes and is exact: it answers null for
+     * anything it cannot prove this application wrote, so a document that
+     * carries no cover is read once and left alone. A workbook or a deck
+     * arriving with somebody else's cover is the same defect and is not
+     * covered here; the editor hides a foreign cover sheet from the grid,
+     * which is where it would otherwise be edited.
+     */
+    private function liftIncomingCover(File $file, DocumentStamp $plan): void
+    {
+        if ($plan !== DocumentStamp::Docx) {
+            return;
+        }
+
+        $disk = Storage::disk($file->disk);
+        $bytes = $disk->get($file->storage_path);
+
+        if ($bytes === null) {
+            return;
+        }
+
+        $stripped = $this->stamps->unstampWord($bytes);
+
+        // Null is the ordinary answer: there was no cover of ours to take out.
+        if ($stripped !== null) {
+            $disk->put($file->storage_path, $stripped);
+        }
     }
 
     /**

@@ -140,6 +140,29 @@ class DocumentEditorTest extends TestCase
      * `WordCoverPage` mints for the symbol is the marker, and it is the same
      * one `remove()` recognises.
      */
+    /** `word/document.xml` of a stored Word file, as text. */
+    private function mainPartOf(File $file): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'part');
+
+        try {
+            file_put_contents($path, (string) Storage::disk(FileStorage::DISK)->get($file->storage_path));
+
+            $zip = new ZipArchive;
+
+            if ($zip->open($path) !== true) {
+                return '';
+            }
+
+            $xml = (string) $zip->getFromName('word/document.xml');
+            $zip->close();
+
+            return $xml;
+        } finally {
+            @unlink($path);
+        }
+    }
+
     private function carriesCoverPage(File $file): bool
     {
         $path = tempnam(sys_get_temp_dir(), 'check');
@@ -257,6 +280,130 @@ class DocumentEditorTest extends TestCase
         $this->assertStringContainsString('The body.', $body);
         $this->assertStringNotContainsString($document->code, $body);
         $this->assertStringNotContainsString('Office Memo', $body);
+    }
+
+    /**
+     * A cover page naming **another** document is lifted out too.
+     *
+     * The strip used to be keyed on `files.stamp`, which is a statement
+     * about a mark *this* document was given. Replacing a tracked Word file
+     * with a copy of another tracked one — or filing such a copy — brings a
+     * cover page in with the bytes while the row honestly says `none`, so
+     * the editor showed somebody else's tracking code as ordinary editable
+     * text and flattened it into prose on the first save. After that nothing
+     * can tell it from something the author wrote, which is why this is
+     * asserted at the read rather than at the commit.
+     */
+    public function test_a_cover_page_from_another_document_is_never_editable(): void
+    {
+        $owner = $this->staff();
+
+        $theirs = $this->wordFile($owner, '<p>Theirs.</p>');
+        $theirDocument = $this->trackedDocument($owner, $theirs);
+        app(DocumentRegistrar::class)->stampFile($theirDocument, $theirs->refresh());
+
+        $stampedBytes = (string) Storage::disk(FileStorage::DISK)->get($theirs->refresh()->storage_path);
+
+        // Somebody replaces their own tracked document's bytes with that copy.
+        // The row is right to say `none`: this document was never stamped.
+        $mine = $this->wordFile($owner, '<p>Mine.</p>');
+        $myDocument = $this->trackedDocument($owner, $mine);
+        Storage::disk(FileStorage::DISK)->put($mine->storage_path, $stampedBytes);
+        $mine->update(['stamp' => DocumentStamp::None]);
+
+        $body = $this->editor()->read($mine->refresh(), EditorFormat::Html);
+
+        $this->assertStringNotContainsString(
+            $theirDocument->code,
+            $body,
+            'another document\'s tracking code must never be editable text',
+        );
+        $this->assertStringContainsString('Theirs.', $body, 'the document underneath the cover is still the document');
+        $this->assertNotSame($myDocument->code, $theirDocument->code);
+    }
+
+    /**
+     * And the bytes are cleaned where they are filed, which is where the
+     * defect above actually starts.
+     *
+     * `stampFile()` lifts an incoming cover out **before** the `$wanted`
+     * check, because declining a stamp means "these bytes carry no code" and
+     * leaving another document's code in them makes that false. With
+     * `$wanted` true it also stops a second cover being drawn on the first.
+     */
+    public function test_filing_bytes_that_already_carry_a_cover_strips_it(): void
+    {
+        $owner = $this->staff();
+
+        $theirs = $this->wordFile($owner, '<p>Theirs.</p>');
+        $theirDocument = $this->trackedDocument($owner, $theirs);
+        app(DocumentRegistrar::class)->stampFile($theirDocument, $theirs->refresh());
+
+        $stampedBytes = (string) Storage::disk(FileStorage::DISK)->get($theirs->refresh()->storage_path);
+
+        $mine = $this->wordFile($owner, '<p>Mine.</p>');
+        $myDocument = $this->trackedDocument($owner, $mine);
+        Storage::disk(FileStorage::DISK)->put($mine->storage_path, $stampedBytes);
+
+        // Declined: no mark of our own is drawn, and theirs must still go.
+        app(DocumentRegistrar::class)->stampFile($myDocument, $mine->refresh(), false);
+
+        /*
+         * Asserted on `word/document.xml`, which is where the cover block
+         * is, and not with `carriesCoverPage()`: `remove()` takes the
+         * paragraphs out and deliberately leaves the media part and its
+         * relationship behind, since an unreferenced image in the zip is
+         * inert where a half-rewritten relationships part is a document
+         * Word calls unreadable.
+         */
+        $this->assertStringNotContainsString(
+            $theirDocument->code,
+            $this->mainPartOf($mine->refresh()),
+            'a cover page that arrived with the bytes is removed even when no stamp was asked for',
+        );
+        $this->assertSame(DocumentStamp::None, $mine->stamp);
+    }
+
+    /**
+     * A table's rules survive the round trip, both ways.
+     *
+     * The editor's own stylesheet used to draw borders on every table while
+     * `toDocx()` wrote none — PHPWord builds `w:tblBorders` from
+     * `border="1"` and from a CSS `border` not at all — so a document came
+     * back out of a save looking unlike the one that went in, and the
+     * preview beside the editor was the screen telling the truth. Asserted
+     * over three passes, because the question is whether the subset is
+     * stated once in both directions and not whether one write happened to
+     * work.
+     */
+    public function test_a_tables_rules_survive_being_edited(): void
+    {
+        $converter = app(WordDocumentConverter::class);
+        $body = EditorHtml::sanitize(
+            '<table border="1"><tr><td>Ruled</td></tr></table><table><tr><td>Plain</td></tr></table>',
+        );
+
+        $this->assertStringContainsString('<table border="1">', $body, 'the sanitiser admits a table rule');
+
+        for ($pass = 1; $pass <= 3; $pass++) {
+            $path = tempnam(sys_get_temp_dir(), 'rules').'.docx';
+
+            try {
+                $converter->toDocx($body, $path, 'portrait', 'letter');
+
+                $body = EditorHtml::sanitize($converter->toHtml($path));
+
+                $this->assertStringContainsString('<table border="1">', $body, "pass {$pass}: the ruled table is still ruled");
+                $this->assertStringContainsString('Plain', $body, "pass {$pass}: the plain table is still there");
+                $this->assertSame(
+                    1,
+                    substr_count($body, 'border="1"'),
+                    "pass {$pass}: the plain table did not acquire rules it never had",
+                );
+            } finally {
+                @unlink($path);
+            }
+        }
     }
 
     public function test_a_commit_redraws_the_mark_it_lifted_out(): void

@@ -161,9 +161,8 @@ class ShareLinkController extends Controller
          *
          * Nobody is signed in — that is what a share link is for — so the
          * trail would say "Unknown" on every row, which tells a reader
-         * nothing at all. The visitor is asked once and may decline; see
-         * GuestIdentity for why declining produces a stable handle rather
-         * than a refusal.
+         * nothing at all. The visitor is asked once, and a name is required;
+         * see GuestIdentity for why declining is no longer an answer.
          *
          * Nothing is recorded and no view is spent until they answer, so a
          * link with a cap of three is not emptied by a page somebody has not
@@ -268,14 +267,13 @@ class ShareLinkController extends Controller
                 'download' => $grant->allows(FileAbility::Download),
             ],
             // Shown back to them, so somebody who typed a name can see which
-            // name the trail will carry — and that an anonymous handle is a
-            // handle rather than a failure to be recognised.
+            // name the trail will carry.
             'visitor' => $identity,
         ]);
     }
 
     /**
-     * Tell us who you are, or decline — then the link opens.
+     * Tell us who you are — then the link opens.
      *
      * A POST rather than a query parameter because it sets a cookie and writes
      * the answer that every later audit row will carry; and `back()` rather
@@ -289,13 +287,22 @@ class ShareLinkController extends Controller
         $this->resolve($token);
 
         $validated = $request->validate([
-            // Nullable, because "stay anonymous" is posting no name at all —
-            // not a separate endpoint, and not a sentinel string somebody
-            // could type by hand.
-            'name' => ['nullable', 'string', 'max:60'],
+            /*
+             * Required. The trail is the reason this prompt exists, and a row
+             * that names nobody is the state it was built to end — a generated
+             * handle in place of a name is that same state wearing a label.
+             *
+             * The message names the consequence rather than the rule, because
+             * somebody reading it is being asked for something by a system
+             * they have no account with and are owed a reason.
+             */
+            'name' => ['required', 'string', 'min:'.GuestIdentity::MIN_LENGTH, 'max:60'],
+        ], [
+            'name.required' => 'Please give a name — it is recorded in this document’s history.',
+            'name.min' => 'That is too short to record as a name.',
         ]);
 
-        $identity = $this->guests->issue($validated['name'] ?? null);
+        $identity = $this->guests->issue($validated['name']);
 
         return redirect()
             ->route('share.show', ['token' => $token])

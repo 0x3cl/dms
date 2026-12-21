@@ -353,21 +353,30 @@ class ActivityTrailTest extends TestCase
         $this->get("/s/{$link->token}/file")->assertRedirect("/s/{$link->token}");
     }
 
-    /** Declining still produces a stable handle, not a refusal. */
-    public function test_an_anonymous_visitor_is_still_a_named_one(): void
+    /**
+     * A visitor cannot decline, so the row always names somebody.
+     *
+     * Declining used to mint "Anonymous Nightwatch" — a stable handle, and a
+     * row that answers "who opened this" no better than the "Unknown" it
+     * replaced. The refusal is what makes the trail's promise true: every
+     * link access carries a name, qualified as unverified.
+     */
+    public function test_a_visitor_must_name_themselves_before_anything_is_recorded(): void
     {
         $owner = User::factory()->create();
         $file = $this->fileFor($owner);
         $link = app(SharingService::class)->createLink($file, ShareAbility::Download, $owner);
         Auth::logout();
 
-        $identified = $this->post("/s/{$link->token}/identify", ['name' => null]);
+        $this->post("/s/{$link->token}/identify", ['name' => null])->assertSessionHasErrors('name');
+        $this->assertSame(0, ActivityLog::query()->where('action', ActivityAction::LinkAccessed)->count());
+
+        $identified = $this->post("/s/{$link->token}/identify", ['name' => 'Maria Santos']);
         $this->withCookies($this->visitorCookie($identified))->get("/s/{$link->token}")->assertOk();
 
         $visitor = (string) ActivityLog::query()->where('action', ActivityAction::LinkAccessed)->sole()->context['visitor'];
 
-        $this->assertStringStartsWith('Anonymous ', $visitor);
-        $this->assertStringEndsWith(' (link visitor)', $visitor);
+        $this->assertSame('Maria Santos (link visitor)', $visitor);
     }
 
     /**

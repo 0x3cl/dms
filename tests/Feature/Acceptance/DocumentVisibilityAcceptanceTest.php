@@ -162,11 +162,13 @@ class DocumentVisibilityAcceptanceTest extends TestCase
         $this->assertNotNull($link, 'A public document must be linkable.');
 
         // The landing page asks who the visitor is before it records anything
-        // or spends a view. Declining is an answer.
+        // or spends a view, and a name is required — there is no way past it.
         $props = $this->get("/s/{$link->token}")->assertOk()->viewData('page')['props'];
         $this->assertTrue($props['needsIdentity'] ?? false, 'A visitor must be asked who they are first.');
 
-        $identify = $this->post("/s/{$link->token}/identify", ['name' => null]);
+        $this->post("/s/{$link->token}/identify", ['name' => null])->assertSessionHasErrors('name');
+
+        $identify = $this->post("/s/{$link->token}/identify", ['name' => 'Maria Santos']);
         $this->withCookies([
             GuestIdentity::COOKIE => $identify->getCookie(GuestIdentity::COOKIE)->getValue(),
         ]);

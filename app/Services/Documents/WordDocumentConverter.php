@@ -20,12 +20,14 @@ use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
 use PhpOffice\PhpWord\Settings;
 use PhpOffice\PhpWord\Shared\Html;
+use PhpOffice\PhpWord\SimpleType\TblWidth;
 use PhpOffice\PhpWord\Style;
 use PhpOffice\PhpWord\Style\Font;
 use PhpOffice\PhpWord\Style\Image as ImageStyle;
 use PhpOffice\PhpWord\Style\ListItem as ListItemStyle;
 use PhpOffice\PhpWord\Style\Numbering;
 use PhpOffice\PhpWord\Style\Paragraph;
+use PhpOffice\PhpWord\Style\Table as TableStyle;
 use RuntimeException;
 use Throwable;
 use ZipArchive;
@@ -130,6 +132,15 @@ class WordDocumentConverter
 
     /** Twips to CSS pixels: 1440 to the inch against 96 to the inch. */
     public const TWIPS_PER_PX = 15;
+
+    /**
+     * A table fills the text column, stated in fiftieths of a percent —
+     * which is how OOXML spells a percentage width.
+     */
+    private const TABLE_WIDTH_PCT = 100 * 50;
+
+    /** Black, because a rule with no colour is one `docx-preview` drops. */
+    private const TABLE_BORDER_COLOR = '000000';
 
     /** A real inch of margin, in pixels, either side of the text column. */
     private const MARGIN_PX = 96;
@@ -347,6 +358,29 @@ class WordDocumentConverter
             $this->applyImageLayout($section, $this->wrapsIn($html));
 
             /*
+             * And the tables, for the same reason one step on: what
+             * `Html::addHtml()` builds from `border="1"` is a border *size*
+             * and no colour at all, and a width of `auto`.
+             *
+             * Word reads a missing border colour as `auto`, meaning black,
+             * so the document opens correctly there — and `docx-preview`,
+             * which is what draws a Word document in this application,
+             * reads the attribute off the element and emits
+             * `1.875pt solid null`. That is not a colour, so the rule is
+             * dropped and the preview showed a plain table beside an editor
+             * showing a ruled one. Stating the colour costs nothing in Word
+             * and is the difference between the two screens agreeing and
+             * not.
+             *
+             * The width is the same argument: the editor draws every table
+             * across the text column, so a document written `auto` came
+             * back laid out by its content — columns of different widths,
+             * words hyphenated mid-table — which is a document that does
+             * not look like the one that was edited.
+             */
+            $this->normaliseTables($section);
+
+            /*
              * Nothing came out of a fragment that plainly had something in it.
              *
              * `addHtml()` cannot be trusted to complain: it parses with
@@ -376,6 +410,44 @@ class WordDocumentConverter
         }
 
         $this->encloseLineBreaks($destination);
+    }
+
+    /**
+     * Every table written across the text column, and ruled in a colour.
+     *
+     * Recursive, because a table can be inside a cell. A table with no
+     * rules is left unruled — the subset carries the boolean, and inventing
+     * a border here would be the editor's old lie written into the file
+     * instead of merely onto the screen.
+     */
+    private function normaliseTables(AbstractContainer $container): void
+    {
+        foreach ($container->getElements() as $element) {
+            if ($element instanceof AbstractContainer) {
+                $this->normaliseTables($element);
+            }
+
+            if (! $element instanceof Table) {
+                continue;
+            }
+
+            $style = $element->getStyle();
+
+            if ($style instanceof TableStyle) {
+                $style->setWidth(self::TABLE_WIDTH_PCT);
+                $style->setUnit(TblWidth::PERCENT);
+
+                if ($this->tableIsRuled($element)) {
+                    $style->setBorderColor(self::TABLE_BORDER_COLOR);
+                }
+            }
+
+            foreach ($element->getRows() as $row) {
+                foreach ($row->getCells() as $cell) {
+                    $this->normaliseTables($cell);
+                }
+            }
+        }
     }
 
     /**
@@ -1244,6 +1316,22 @@ class WordDocumentConverter
     {
         $element = $target->createElement('table');
 
+        /*
+         * Ruled or not, which is the one thing about a table's appearance
+         * that survives both ways. PHPWord's reader hands back a
+         * `Style\Table` carrying the border sizes it found in
+         * `w:tblBorders`, and its HTML parser writes that part back from
+         * `border="1"` and from nothing else — a CSS `border` on the element
+         * is read and silently dropped. Without this the editor's own
+         * stylesheet drew rules on every table while the saved document had
+         * none, so a document came back out of a save looking unlike the one
+         * that went in, which is the single property this subset exists to
+         * keep.
+         */
+        if ($this->tableIsRuled($table)) {
+            $element->setAttribute('border', '1');
+        }
+
         foreach ($table->getRows() as $row) {
             $tr = $target->createElement('tr');
 
@@ -1267,6 +1355,38 @@ class WordDocumentConverter
         }
 
         $this->appendIfFilled($element, $into);
+    }
+
+    /**
+     * Does this table carry rules of any kind?
+     *
+     * Any one of the six is enough. A table ruled only on the outside and
+     * one ruled throughout are both ruled, and the subset holds one answer
+     * for both — asking for all six would read a document with an outline
+     * and no inside lines as unruled, and save it that way.
+     */
+    private function tableIsRuled(Table $table): bool
+    {
+        $style = $table->getStyle();
+
+        if (! $style instanceof TableStyle) {
+            return false;
+        }
+
+        foreach ([
+            $style->getBorderTopSize(),
+            $style->getBorderBottomSize(),
+            $style->getBorderLeftSize(),
+            $style->getBorderRightSize(),
+            $style->getBorderInsideHSize(),
+            $style->getBorderInsideVSize(),
+        ] as $size) {
+            if ((int) $size > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** The text of a run, with its marks, into `$into`. */

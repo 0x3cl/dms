@@ -652,3 +652,27 @@ or a scan that produced a URL belonging to another site — and remounts
 `QrScanner` by `:key` after a bad camera scan, since the scanner stops its own
 stream before handing a result up. `QrScanner` now rejects a non-image or empty
 file itself rather than letting the library report it as an unreadable label.
+
+### The Duplicates module, removed
+
+Filed as a feature and withdrawn at the office's request. `DuplicateFinder`,
+`DuplicateController`, `files/duplicates.js`, the sidebar entry, the `duplicates`
+tour, `DuplicateDetectionTest` and the notice appended to every upload's success
+message and to the tracked upload's success page are all gone, along with the
+`/files/duplicates` route — a permission did not have to be retired with it,
+since the page was behind `files.read` and never had one of its own.
+
+The reasoning for building it was that a duplicate is invisible by
+construction — different name, different folder, often a different owner, so no
+listing can show it — and that somebody who may keep two copies can only decide
+to if they can see that they have two. The office's answer is that this is not a
+decision they want put in front of them: filing the same memo into three
+divisions is ordinary work, and a screen that counts it reads as a reproach.
+Nothing was ever refused or deleted by it, which is why removal took nothing
+away but the report.
+
+`files.checksum` stays, and is not dead weight: it is the `ETag` on every byte
+and thumbnail response, and `FileVersionService::isUnchanged()` reads it to tell
+a real replacement from a re-upload of identical bytes. `CLAUDE.md`'s section was
+rewritten rather than deleted, because the next person to notice an unread-looking
+column should find the decision rather than re-make it.
